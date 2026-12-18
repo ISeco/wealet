@@ -1,5 +1,43 @@
 import { describe, expect, it } from 'vitest'
-import { computeQuickAmounts, formatDateLabel, validateTransferAmount } from './utils'
+import type { Fund } from '../funds/types'
+import { computeQuickAmounts, formatDateLabel, transferPickerOptions, validateTransferAmount } from './utils'
+
+function buildFund(overrides: Partial<Fund> = {}): Fund {
+  return {
+    id: 'f1',
+    name: 'Operativa',
+    classification: 'available',
+    color: null,
+    isOperative: false,
+    countsForRunway: false,
+    frameworkSlot: null,
+    targetPercentage: null,
+    archivedAt: null,
+    balance: '100000',
+    balanceFormatted: '$100.000',
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
+    ...overrides,
+  }
+}
+
+describe('transferPickerOptions', () => {
+  const funds = [
+    buildFund({ id: 'ok', balance: '5000' }),
+    buildFund({ id: 'zero', balance: '0' }),
+    buildFund({ id: 'neg', balance: '-100' }),
+    buildFund({ id: 'arch', balance: '5000', archivedAt: new Date().toISOString() }),
+    buildFund({ id: 'ex', balance: '5000' }),
+  ]
+
+  it("'from' excludes zero, negative, archived and the excluded fund", () => {
+    expect(transferPickerOptions(funds, 'from', 'ex').map((f) => f.id)).toEqual(['ok'])
+  })
+
+  it("'to' includes zero and negative balances but excludes archived and the excluded fund", () => {
+    expect(transferPickerOptions(funds, 'to', 'ex').map((f) => f.id)).toEqual(['ok', 'zero', 'neg'])
+  })
+})
 
 describe('formatDateLabel', () => {
   it('formats a single-digit day and month', () => {
