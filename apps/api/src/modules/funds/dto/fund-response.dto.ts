@@ -1,4 +1,5 @@
 import { FundClassification } from '../entities/fund.entity';
+import { FundArchiveReason } from '../enums/fund-archive-reason.enum';
 
 export class FundResponseDto {
   id: string;
@@ -10,6 +11,7 @@ export class FundResponseDto {
   frameworkSlot: string | null;
   targetPercentage: number | null;
   archivedAt: Date | null;
+  archiveReason: FundArchiveReason | null;
   balance: string;
   balanceFormatted: string;
   createdAt: Date;

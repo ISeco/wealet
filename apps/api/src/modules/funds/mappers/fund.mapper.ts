@@ -18,6 +18,7 @@ export function toFundResponseDto(
     frameworkSlot: fund.frameworkSlot,
     targetPercentage: fund.targetPercentage,
     archivedAt: fund.archivedAt,
+    archiveReason: fund.archiveReason,
     balance,
     balanceFormatted: formatMoney(balance, FUND_CURRENCY),
     createdAt: fund.createdAt,

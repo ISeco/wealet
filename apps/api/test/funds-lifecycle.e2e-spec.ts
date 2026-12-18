@@ -14,7 +14,9 @@ interface FundBody {
   name: string;
   frameworkSlot: string | null;
   archivedAt: string | null;
+  archiveReason: 'deleted' | 'archived' | 'framework_switch' | null;
   isOperative: boolean;
+  balance: string;
 }
 
 interface TransactionBody {
@@ -30,6 +32,8 @@ describe('Fund lifecycle characterization (e2e)', () => {
   let accessToken: string;
   let userId: string;
   let categoryId: string;
+  let otherAccessToken: string;
+  let otherUserId: string;
 
   const auth = () => ({ Authorization: `Bearer ${accessToken}` });
   const url = (path: string) => `/${GLOBAL_PREFIX}${path}`;
@@ -38,10 +42,12 @@ describe('Fund lifecycle characterization (e2e)', () => {
     ({ app, dataSource } = await createTestApp());
     ({ accessToken, userId } = await registerTestUser(app, 'funds-lifecycle'));
     categoryId = await createCategory('Categoria ciclo', 'expense');
+    ({ accessToken: otherAccessToken, userId: otherUserId } =
+      await registerTestUser(app, 'funds-lifecycle-other'));
   });
 
   afterAll(async () => {
-    await deleteTestUsers(dataSource, [userId]);
+    await deleteTestUsers(dataSource, [userId, otherUserId]);
     await app.close();
   });
 
@@ -79,6 +85,60 @@ describe('Fund lifecycle characterization (e2e)', () => {
       .set(auth())
       .expect(200);
     return res.body as FundBody[];
+  }
+
+  function archiveFund(id: string, token = accessToken) {
+    return request(app.getHttpServer())
+      .post(url(`/funds/${id}/archive`))
+      .set({ Authorization: `Bearer ${token}` });
+  }
+
+  function restoreFund(id: string, token = accessToken) {
+    return request(app.getHttpServer())
+      .post(url(`/funds/${id}/restore`))
+      .set({ Authorization: `Bearer ${token}` });
+  }
+
+  async function listArchivedFunds(): Promise<FundBody[]> {
+    const res = await request(app.getHttpServer())
+      .get(url('/funds?status=archived'))
+      .set(auth())
+      .expect(200);
+    return res.body as FundBody[];
+  }
+
+  function switchFramework(framework: string) {
+    return request(app.getHttpServer())
+      .put(url('/health/profile'))
+      .set(auth())
+      .send({ framework })
+      .expect(200);
+  }
+
+  async function activeFrameworkFund(): Promise<FundBody> {
+    const fund = (await listFunds(false)).find((f) => f.frameworkSlot !== null);
+    if (!fund) {
+      throw new Error('expected an active framework fund');
+    }
+    return fund;
+  }
+
+  async function fundIncome(fundId: string, amount: string): Promise<void> {
+    const incomeCategoryId = await createCategory(
+      `Ingreso ${fundId.slice(0, 8)}`,
+      'income',
+    );
+    await request(app.getHttpServer())
+      .post(url('/transactions'))
+      .set(auth())
+      .send({
+        fundId,
+        categoryId: incomeCategoryId,
+        type: 'income',
+        amount,
+        occurredOn: '2026-06-01',
+      })
+      .expect(201);
   }
 
   function postTransaction(fundId: string, amount: string) {
@@ -218,5 +278,193 @@ describe('Fund lifecycle characterization (e2e)', () => {
     expect(body.fundId).toBe(fund.id);
     expect(body.amount).toBe('900');
     expect(body.description).toBe('editada');
+  });
+
+  describe('archivar y restaurar', () => {
+    it('archive pone motivo archived, lo saca de GET /funds y lo lista en ?status=archived con su saldo y en el patrimonio', async () => {
+      const fund = await createFund('Archivo con saldo');
+      await fundIncome(fund.id, '45600');
+      const before = BigInt(await netWorthTotal());
+
+      const res = await archiveFund(fund.id).expect(200);
+
+      const body = res.body as FundBody;
+      expect(body.archiveReason).toBe('archived');
+      expect(body.archivedAt).not.toBeNull();
+      expect(body.isOperative).toBe(false);
+      expect(body.balance).toBe('45600');
+      expect((await listFunds(false)).some((f) => f.id === fund.id)).toBe(
+        false,
+      );
+      const archived = (await listArchivedFunds()).find(
+        (f) => f.id === fund.id,
+      );
+      expect(archived?.archiveReason).toBe('archived');
+      expect(archived?.balance).toBe('45600');
+      expect(BigInt(await netWorthTotal())).toBe(before);
+    });
+
+    it('?status=archived ordena por archivedAt descendente y solo trae motivo archived', async () => {
+      const first = await createFund('Archivo orden 1');
+      const second = await createFund('Archivo orden 2');
+      await archiveFund(first.id).expect(200);
+      await archiveFund(second.id).expect(200);
+
+      const archived = await listArchivedFunds();
+
+      expect(archived.every((f) => f.archiveReason === 'archived')).toBe(true);
+      const ids = archived.map((f) => f.id);
+      expect(ids.indexOf(second.id)).toBeLessThan(ids.indexOf(first.id));
+      const dates = archived.map((f) => Date.parse(f.archivedAt ?? ''));
+      expect([...dates].sort((a, b) => b - a)).toEqual(dates);
+    });
+
+    it('?status=active se comporta igual que sin status', async () => {
+      const res = await request(app.getHttpServer())
+        .get(url('/funds?status=active'))
+        .set(auth())
+        .expect(200);
+
+      expect((res.body as FundBody[]).map((f) => f.id)).toEqual(
+        (await listFunds(false)).map((f) => f.id),
+      );
+    });
+
+    it('DELETE pone motivo deleted y no aparece en ?status=archived', async () => {
+      const fund = await createFund('Archivo eliminado');
+
+      await deleteFund(fund.id);
+
+      const all = (await listFunds(true)).find((f) => f.id === fund.id);
+      expect(all?.archiveReason).toBe('deleted');
+      expect((await listArchivedFunds()).some((f) => f.id === fund.id)).toBe(
+        false,
+      );
+    });
+
+    it('un fondo activo no tiene motivo de archivo', async () => {
+      const fund = await createFund('Archivo activo');
+
+      expect(fund.archiveReason).toBeNull();
+    });
+
+    it('archive y DELETE sobre un fondo de framework activo devuelven 409; PATCH sigue permitido', async () => {
+      await switchFramework('50_30_20');
+      const fund = await activeFrameworkFund();
+
+      const archiveRes = await archiveFund(fund.id).expect(409);
+      expect((archiveRes.body as { message: string }).message).toBe(
+        'Framework funds cannot be deleted or archived',
+      );
+      const deleteRes = await request(app.getHttpServer())
+        .delete(url(`/funds/${fund.id}`))
+        .set(auth())
+        .expect(409);
+      expect((deleteRes.body as { message: string }).message).toBe(
+        'Framework funds cannot be deleted or archived',
+      );
+      await request(app.getHttpServer())
+        .patch(url(`/funds/${fund.id}`))
+        .set(auth())
+        .send({ color: '#123456' })
+        .expect(200);
+
+      const still = (await listFunds(false)).find((f) => f.id === fund.id);
+      expect(still?.archivedAt).toBeNull();
+      expect(still?.archiveReason).toBeNull();
+    });
+
+    it('cambiar de framework deja los salientes con motivo framework_switch y al volver los reactiva con motivo null', async () => {
+      await switchFramework('50_30_20');
+      const outgoing = (await listFunds(false)).filter(
+        (f) => f.frameworkSlot !== null,
+      );
+      const outgoingIds = new Set(outgoing.map((f) => f.id));
+
+      await switchFramework('jars_eker');
+      const afterSwitch = (await listFunds(true)).filter((f) =>
+        outgoingIds.has(f.id),
+      );
+      expect(afterSwitch).toHaveLength(outgoing.length);
+      for (const fund of afterSwitch) {
+        expect(fund.archiveReason).toBe('framework_switch');
+      }
+      expect(
+        (await listArchivedFunds()).some((f) => outgoingIds.has(f.id)),
+      ).toBe(false);
+
+      await switchFramework('50_30_20');
+      const back = (await listFunds(false)).filter((f) =>
+        outgoingIds.has(f.id),
+      );
+      expect(back).toHaveLength(outgoing.length);
+      for (const fund of back) {
+        expect(fund.archivedAt).toBeNull();
+        expect(fund.archiveReason).toBeNull();
+      }
+    });
+
+    it('restore de un archivado lo deja activo, sin motivo, operativo y de vuelta en GET /funds', async () => {
+      const fund = await createFund('Archivo restaurable');
+      await archiveFund(fund.id).expect(200);
+
+      const res = await restoreFund(fund.id).expect(200);
+
+      const body = res.body as FundBody;
+      expect(body.archivedAt).toBeNull();
+      expect(body.archiveReason).toBeNull();
+      expect(body.isOperative).toBe(true);
+      expect((await listFunds(false)).some((f) => f.id === fund.id)).toBe(true);
+      expect((await listArchivedFunds()).some((f) => f.id === fund.id)).toBe(
+        false,
+      );
+    });
+
+    it('restore con el nombre ocupado devuelve 409 y el fondo sigue archivado', async () => {
+      const original = await createFund('Archivo nombre ocupado');
+      await archiveFund(original.id).expect(200);
+      await createFund('Archivo nombre ocupado');
+
+      const res = await restoreFund(original.id).expect(409);
+
+      expect((res.body as { message: string }).message).toBe(
+        'A fund with this name already exists',
+      );
+      const archived = (await listArchivedFunds()).find(
+        (f) => f.id === original.id,
+      );
+      expect(archived?.archivedAt).not.toBeNull();
+      expect(archived?.archiveReason).toBe('archived');
+    });
+
+    it('restore de un eliminado o de un activo devuelve 409', async () => {
+      const deleted = await createFund('Archivo no restaurable');
+      await deleteFund(deleted.id);
+      const active = await createFund('Archivo ya activo');
+
+      for (const id of [deleted.id, active.id]) {
+        const res = await restoreFund(id).expect(409);
+        expect((res.body as { message: string }).message).toBe(
+          'Only archived funds can be restored',
+        );
+      }
+      const stillDeleted = (await listFunds(true)).find(
+        (f) => f.id === deleted.id,
+      );
+      expect(stillDeleted?.archiveReason).toBe('deleted');
+    });
+
+    it('archive y restore sobre un fondo de otro usuario devuelven 404', async () => {
+      const fund = await createFund('Archivo ajeno');
+
+      await archiveFund(fund.id, otherAccessToken).expect(404);
+      await archiveFund(fund.id).expect(200);
+      await restoreFund(fund.id, otherAccessToken).expect(404);
+
+      const archived = (await listArchivedFunds()).find(
+        (f) => f.id === fund.id,
+      );
+      expect(archived?.archiveReason).toBe('archived');
+    });
   });
 });
