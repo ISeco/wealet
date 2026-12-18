@@ -5,6 +5,7 @@ import {
 } from '@nestjs/common';
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
 import { DataSource, Repository } from 'typeorm';
+import { assertFundIsActive } from '../funds/assert-fund-is-active';
 import { Fund } from '../funds/entities/fund.entity';
 import { CreateTransferDto } from './dto/create-transfer.dto';
 import { TransferQueryDto } from './dto/transfer-query.dto';
@@ -49,6 +50,8 @@ export class TransfersService {
       if (!toFund) {
         throw new NotFoundException('Destination fund not found');
       }
+      assertFundIsActive(fromFund);
+      assertFundIsActive(toFund);
 
       const transfer = manager.create(Transfer, {
         ...dto,

@@ -1,5 +1,7 @@
 export type FundClassification = 'available' | 'reserve' | 'committed'
 
+export type FundArchiveReason = 'deleted' | 'archived' | 'framework_switch'
+
 export interface Fund {
   id: string
   name: string
@@ -10,6 +12,7 @@ export interface Fund {
   frameworkSlot: string | null
   targetPercentage: number | null
   archivedAt: string | null
+  archiveReason: FundArchiveReason | null
   balance: string
   balanceFormatted: string
   createdAt: string

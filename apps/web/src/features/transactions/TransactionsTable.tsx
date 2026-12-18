@@ -6,11 +6,11 @@ import type { Transaction } from './types'
 import type { Transfer } from '../transfers/types'
 import { ChevronDownIcon, TransfersIcon } from '../../components/ui/icons'
 import { computeFloatingPosition } from '../../components/ui/floatingPosition'
-import { formatForeignNote } from '../../lib/money'
+import { formatForeignNote, formatMoney } from '../../lib/money'
 
 export type TableRow =
-  | { kind: 'transaction'; data: Transaction }
-  | { kind: 'transfer'; data: Transfer }
+  | { kind: 'transaction'; data: Transaction; netWorthAfter: string | null }
+  | { kind: 'transfer'; data: Transfer; netWorthAfter: string | null }
 
 interface TransactionsTableProps {
   rows: TableRow[]
@@ -24,6 +24,21 @@ interface TransactionsTableProps {
 const REASSIGN_WIDTH = 228
 
 const MONTH_ABBR = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic']
+
+function NetWorthCell({ value, title }: { value: string | null; title?: string }) {
+  return (
+    <div className={value === null ? 'tx-row-networth tx-row-networth--empty' : 'tx-row-networth'} title={title}>
+      {value === null ? (
+        '—'
+      ) : (
+        <>
+          <span className="tx-row-networth-label">Patrimonio </span>
+          {formatMoney(value, 'CLP')}
+        </>
+      )}
+    </div>
+  )
+}
 
 function formatDate(isoDate: string): string {
   const [, month, day] = isoDate.split('-')
@@ -68,6 +83,7 @@ export function TransactionsTable({ rows, funds, allFunds, categories, onRowClic
         <div>Fondo</div>
         <div>Categoría</div>
         <div style={{ textAlign: 'right' }}>Monto</div>
+        <div style={{ textAlign: 'right' }} title="Patrimonio total después de este movimiento, sin importar el filtro">Patrimonio</div>
       </div>
 
       {rows.length === 0 && (
@@ -118,6 +134,7 @@ export function TransactionsTable({ rows, funds, allFunds, categories, onRowClic
               <div className="tx-row-amount" style={{ color: 'var(--info)' }}>
                 {t.amountFormatted}
               </div>
+              <NetWorthCell value={row.netWorthAfter} title="Las transferencias no cambian tu patrimonio" />
             </div>
           )
         }
@@ -270,6 +287,8 @@ export function TransactionsTable({ rows, funds, allFunds, categories, onRowClic
             <div className="tx-row-amount" style={{ color: isIncome ? 'var(--pos)' : 'var(--neg)' }}>
               {isIncome ? '+' : '−'}{t.amountFormatted}
             </div>
+
+            <NetWorthCell value={row.netWorthAfter} />
           </div>
         )
       })}

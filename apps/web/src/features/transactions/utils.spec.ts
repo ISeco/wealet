@@ -97,4 +97,19 @@ describe('toTableRow', () => {
       expect(row.data.toFundId).toBe('f2')
     }
   })
+
+  it('lleva netWorthAfter a la fila sin agregar campos a data', () => {
+    const tx = toTableRow(buildItem({ netWorthAfter: '958000' }))
+    expect(tx.netWorthAfter).toBe('958000')
+    expect(Object.keys(tx.data)).not.toContain('netWorthAfter')
+
+    const tr = toTableRow(buildItem({ type: 'transfer', fromFundId: 'f1', toFundId: 'f2', netWorthAfter: '958000' }))
+    expect(tr.netWorthAfter).toBe('958000')
+    expect(Object.keys(tr.data)).not.toContain('netWorthAfter')
+  })
+
+  it('netWorthAfter es null cuando el item no lo trae', () => {
+    expect(toTableRow(buildItem()).netWorthAfter).toBeNull()
+    expect(toTableRow(buildItem({ type: 'transfer', fromFundId: 'f1', toFundId: 'f2' })).netWorthAfter).toBeNull()
+  })
 })

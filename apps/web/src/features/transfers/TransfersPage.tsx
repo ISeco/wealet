@@ -6,10 +6,10 @@ import { DateInput } from '../../components/ui/DateInput'
 import { ArrowRightIcon, CheckIcon } from '../../components/ui/icons'
 import { formatMoney, formatThousands } from '../../lib/money'
 import { useFundsAll } from '../funds'
-import { FundPicker } from './components/FundPicker'
+import { FundSelect } from '../funds/components/FundSelect'
 import { useCreateTransfer, useTransfers } from './hooks'
 import type { Transfer } from './types'
-import { computeQuickAmounts, formatDateLabel, validateTransferAmount } from './utils'
+import { computeQuickAmounts, formatDateLabel, transferPickerOptions, validateTransferAmount } from './utils'
 
 function todayISO(): string {
   return new Date().toISOString().slice(0, 10)
@@ -54,9 +54,8 @@ export function TransfersPage() {
   const fromBalance = fromFund ? BigInt(fromFund.balance) : 0n
   const toBalance = toFund ? BigInt(toFund.balance) : 0n
 
-  // Number() here is acceptable — projected values are display-only in FundPicker
-  const fromProjected = parsedAmount > 0n && fromFund ? Number(fromBalance - parsedAmount) : null
-  const toProjected = parsedAmount > 0n && toFund ? Number(toBalance + parsedAmount) : null
+  const fromProjected = parsedAmount > 0n && fromFund ? fromBalance - parsedAmount : null
+  const toProjected = parsedAmount > 0n && toFund ? toBalance + parsedAmount : null
 
   const quickAmounts = fromFund ? computeQuickAmounts(fromBalance) : []
 
@@ -199,28 +198,30 @@ export function TransfersPage() {
 
         {/* From / To pickers */}
         <div className="transfer-fund-row">
-          <FundPicker
+          <FundSelect
+            variant="card"
             label="Desde"
-            direction="from"
-            funds={funds}
-            selectedId={fromFundId}
+            options={transferPickerOptions(funds, 'from', toFundId)}
+            selected={fromFund}
             onChange={setFromFundId}
-            exclude={toFundId}
+            placeholder="Seleccionar fondo"
             projectedBalance={fromProjected}
+            projectedTone="neg"
           />
           <div className="transfer-fund-arrow" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
             <span style={{ width: 40, height: 40, borderRadius: '50%', background: 'var(--grad)', display: 'flex', alignItems: 'center', justifyContent: 'center', boxShadow: 'var(--shadow)' }}>
               <ArrowRightIcon color="#fff" size={20} />
             </span>
           </div>
-          <FundPicker
+          <FundSelect
+            variant="card"
             label="Hacia"
-            direction="to"
-            funds={funds}
-            selectedId={toFundId}
+            options={transferPickerOptions(funds, 'to', fromFundId)}
+            selected={toFund}
             onChange={setToFundId}
-            exclude={fromFundId}
+            placeholder="Seleccionar fondo"
             projectedBalance={toProjected}
+            projectedTone="pos"
             disabled={!fromFundId}
           />
         </div>

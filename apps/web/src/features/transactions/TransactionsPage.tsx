@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
-import { activeFunds, useFundsAll } from '../funds'
+import { useFundsAll } from '../funds/hooks'
+import { activeFunds } from '../funds/utils'
 import { useCategories } from '../categories'
 import { Pagination } from '../../components/ui/Pagination'
 import { CloseIcon } from '../../components/ui/icons'

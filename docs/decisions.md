@@ -99,6 +99,8 @@ La vista Transacciones muestra transacciones y transferencias mezcladas en un ti
 
 **Trade-off:** TypeORM no soporta UNION nativo — se usa `DataSource.query()` con raw SQL parametrizado. Es aceptable porque es un endpoint de lectura puro, la query usa parámetros posicionales (sin concatenación de strings de usuario), y sigue el patrón ya establecido en `reports.service.ts`.
 
+**`netWorthAfter`:** cada item trae el patrimonio total después del movimiento (string CLP, unidad mínima), calculado con una ventana `SUM(delta) OVER (ORDER BY occurred_on, created_at, id)` sobre todos los movimientos del usuario *antes* de aplicar los filtros (no depende del filtro ni de la página); la lista desempata por `id DESC`.
+
 **`GET /transfers` se mantiene** para el formulario de creación y cualquier uso puntual que no necesite el timeline combinado. `/activity` es el endpoint del listado paginado.
 
 ---
@@ -124,6 +126,22 @@ Para ingresar transacciones en moneda extranjera (ver spec de moneda extranjera)
 **Cuándo migrar a `HttpService`:** si aparecen reintentos, interceptors (logging/headers de auth centralizados), varias APIs externas, o una `baseURL` compartida — ahí Axios paga su costo. Mientras sea un GET best-effort que degrada a `null`, `fetch` es la opción correcta.
 
 **Trade-off:** un endpoint y un servicio propios en vez de pegarle directo desde el front. Es exactamente el patrón esperado en un contexto de banca/retail y el costo es mínimo; degradar a `null` mantiene la feature usable aunque el proveedor caiga.
+
+---
+
+## ADR-10 — Archivar fondos: motivo, protección del framework y movimientos bloqueados
+
+**Contexto.** `archivedAt` se usaba para dos cosas distintas (eliminar un fondo y archivarlo por cambio de framework) y no había forma de que el usuario archivara a propósito y luego restaurara.
+
+**Decisión.**
+- **`archive_reason`** (`deleted` | `archived` | `framework_switch`, `NULL` si y solo si `archived_at IS NULL`, con CHECK). `archivedAt` no cambia de significado: todo lo que ya excluía archivados (runway, reportes, salud, asignación mensual, Transferencias, índice único de nombre) sigue igual. Solo los fondos con motivo `archived` aparecen en Archivados y se pueden restaurar.
+- **Fondos del framework protegidos.** `frameworkSlot IS NOT NULL AND archivedAt IS NULL` no se puede eliminar ni archivar (409); lo único que los archiva o reactiva es `provisionFrameworkFunds`. Editar sigue permitido. Evita que el usuario deje el framework activo con un slot roto.
+- **Movimientos bloqueados.** Crear una transacción o transferencia desde/hacia un fondo archivado (cualquier motivo) devuelve 409 `Fund is archived`. Editar una transacción existente de un fondo archivado sigue permitido si no cambia de fondo.
+- **Archivar con saldo está permitido**, con aviso en el diálogo: el saldo sigue contando en el patrimonio (los reportes de patrimonio no filtran por `archivedAt`).
+- **Restaurar** exige motivo `archived` y que el nombre no esté ocupado por un fondo activo (409); deja `isOperative = true`, como los fondos propios nuevos.
+- **Import de Excel** busca fondos solo entre los activos; si un nombre coincide con uno archivado, la vista previa avisa (`archivedFundMatches`) y se crea un fondo nuevo.
+
+**Trade-off.** Eliminar un fondo ya archivado lo deja sin posibilidad de restaurarse (motivo `deleted`). La migración `down` pierde la distinción entre `archived` y `deleted`.
 
 ---
 

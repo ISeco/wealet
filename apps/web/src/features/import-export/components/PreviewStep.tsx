@@ -19,7 +19,7 @@ interface Props {
 }
 
 export function PreviewStep({ previewData, approvedFunds, onToggleFund, onBack, onConfirm, isPending, error }: Props) {
-  const { rows, unknownFunds, errors } = previewData
+  const { rows, unknownFunds, archivedFundMatches, errors } = previewData
   const [page, setPage] = useState(0)
   const sortedRows = [...rows].sort((a, b) => b.occurredOn.localeCompare(a.occurredOn))
   const totalPages = Math.ceil(sortedRows.length / PAGE_SIZE)
@@ -152,6 +152,7 @@ export function PreviewStep({ previewData, approvedFunds, onToggleFund, onBack, 
       {unknownFunds.length > 0 && (
         <UnknownFundsSection
           unknownFunds={unknownFunds}
+          archivedFundMatches={archivedFundMatches}
           approvedFunds={approvedFunds}
           onToggle={onToggleFund}
         />

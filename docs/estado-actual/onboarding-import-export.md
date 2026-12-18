@@ -10,6 +10,7 @@
 ## Import/Export
 
 - `/import`: wizard 3 pasos — upload → preview (stats + tabla + sección de fondos desconocidos con checkboxes) → éxito. Filas de fondos no aprobados se excluyen del commit. Export `.xlsx` vive en Ajustes.
+- El import busca fondos solo entre los activos. Si un nombre del archivo coincide con un fondo archivado (y con ninguno activo), la vista previa responde `archivedFundMatches: string[]` y muestra «{nombre}» coincide con un fondo archivado; se creará un fondo nuevo con ese nombre. Los nombres del archivo se deduplican recortados pero sin pasar a minúsculas ("Ahorro" y "ahorro" crean dos fondos; preexistente).
 - Flujo de subir Excel + preguntar año compartido entre `/import` y el paso Excel del onboarding vía `useExcelImportFlow` (lógica pura en `importFlow.utils.ts`).
 - Parser (`excel-ledger.parser.ts`, sobre `exceljs`):
   - Detecta el mes por palabra en cualquier parte del nombre de hoja (no exige el patrón exacto "mes año"); pide el año al usuario (`needsYear`) si la hoja no lo trae.

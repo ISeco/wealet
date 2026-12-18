@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { activeFunds, classColor, getFundChip, getInitials } from './utils'
+import { activeFunds, classColor, getFundChip, getInitials, selectableFunds } from './utils'
 import type { Fund } from './types'
 
 function buildFund(overrides: Partial<Fund> = {}): Fund {
@@ -13,6 +13,7 @@ function buildFund(overrides: Partial<Fund> = {}): Fund {
     frameworkSlot: null,
     targetPercentage: null,
     archivedAt: null,
+    archiveReason: null,
     balance: '100000',
     balanceFormatted: '$100.000',
     createdAt: new Date().toISOString(),
@@ -30,6 +31,23 @@ describe('activeFunds', () => {
   it('returns all funds when none are archived', () => {
     const funds = [buildFund({ id: 'a' }), buildFund({ id: 'b' })]
     expect(activeFunds(funds)).toHaveLength(2)
+  })
+})
+
+describe('selectableFunds', () => {
+  const archivedAt = new Date().toISOString()
+  const funds = [buildFund({ id: 'a' }), buildFund({ id: 'x', archivedAt }), buildFund({ id: 'b' })]
+
+  it('equals activeFunds when keepId is null', () => {
+    expect(selectableFunds(funds, null)).toEqual(activeFunds(funds))
+  })
+
+  it('appends the archived fund matching keepId at the end', () => {
+    expect(selectableFunds(funds, 'x').map((f) => f.id)).toEqual(['a', 'b', 'x'])
+  })
+
+  it('does not duplicate an active fund matching keepId', () => {
+    expect(selectableFunds(funds, 'a').map((f) => f.id)).toEqual(['a', 'b'])
   })
 })
 

@@ -35,6 +35,7 @@ Fund                               ← spine of the domain (envelope system)
   frameworkSlot     text null             ← named slot in the active health framework (e.g. "50_30_20:necesidades")
   targetPercentage  integer null          ← target allocation % for health assessment
   archivedAt        timestamptz null
+  archiveReason     text null             ← why it was archived: 'deleted' | 'archived' (by the user, restorable) | 'framework_switch'; NULL iff archivedAt IS NULL (CHECK)
   UNIQUE(userId, name)
 
 Category                           ← analysis dimension (not the spine)
@@ -97,3 +98,4 @@ HealthProfile
 - **Health framework targets live on `Fund`**: `frameworkSlot` + `targetPercentage` replace a `config` jsonb blob. Seeded automatically when the user selects a framework in health profile. `fondos` framework measures net current balances (no slot needed); 50/30/20 and Jars use slot-tagged funds and measure period income flow.
 - **Jars of Eker** = seeds 6 `Fund` rows with `frameworkSlot` tags and preset `targetPercentage` values. No separate schema needed.
 - **Fund name uniqueness is scoped to active funds**: `UNIQUE(userId, name) WHERE archivedAt IS NULL` — two active funds (own or framework-slot) can never share a display name, but archiving one frees its name immediately. This is what allows a framework-slot fund to be safely reactivated under its original name when the user switches back to a framework they'd used before, instead of colliding with itself.
+- **Archive reason**: `archive_reason` distinguishes funds the user archived (`archived`, listed under Archivados and restorable) from deleted ones (`deleted`) and those archived by a framework switch (`framework_switch`); the last two stay hidden. A fund with `frameworkSlot IS NOT NULL AND archivedAt IS NULL` is protected: it cannot be deleted or archived (only `provisionFrameworkFunds` archives it).

@@ -53,22 +53,24 @@ Transactions
   DELETE /transactions/:id
 
 Funds
-  GET    /funds                   → list with derived balance per fund
+  GET    /funds                   → list with derived balance per fund (`?status=archived` lists only funds archived by the user, newest first; `?includeArchived=true` adds every archived fund)
   GET    /funds/:id               → single fund detail
   GET    /funds/:id/history?months=12   → balance evolution (detail chart)
   POST   /funds
   POST   /funds/preset            → create preset (jars_eker / 50_30_20 / profit_first) atomically (onboarding)
   PATCH  /funds/:id
-  DELETE /funds/:id               → soft archive if fund has movements
+  POST   /funds/:id/archive       → archive (reason 'archived'; balance allowed); 409 on framework funds
+  POST   /funds/:id/restore       → restore a fund archived by the user; 409 if the name is taken or the reason is not 'archived'
+  DELETE /funds/:id               → soft delete (reason 'deleted', not restorable); 409 on framework funds
 
 Transfers
   GET    /transfers?from=&to=&page=&limit=
   POST   /transfers               → atomic debit + credit between funds
 
 Activity (unified timeline — transactions + transfers merged and paginated server-side)
-  GET    /activity?from=&to=&type=transaction|transfer&subtype=income|expense&fundId=&categoryId=&q=&page=&limit=
+  GET    /activity?from=&to=&type=transaction|transfer&subtype=income|expense&fundId=&categoryId=&q=&page=&limit=   (cada ítem incluye netWorthAfter: patrimonio total tras el movimiento)
          → { data: ActivityItem[], total, page, limit }
-         ActivityItem: { type, id, amount, amountFormatted, currency, occurredOn, createdAt,
+         ActivityItem: { type, id, amount, amountFormatted, currency, occurredOn, createdAt, netWorthAfter,  ← netWorthAfter: patrimonio total después del movimiento, independiente de filtros
                          description?, subtype?, fundId?, categoryId?, source?, updatedAt?,  ← transaction fields
                          fromFundId?, toFundId?, note? }                                      ← transfer fields
 
@@ -145,8 +147,8 @@ Design reference per screen lives in `docs/design/screens/` (one isolated `.html
 | auth | `POST /auth/login`, `/auth/register`, `/auth/refresh`, `/auth/logout` |
 | onboarding | `POST /funds/preset`; (Excel path) `POST /import/preview`, `/import/commit`; `PATCH /users/me`; `PUT /health/profile` |
 | dashboard | `GET /reports/months`, `/reports/summary`, `/reports/net-worth`, `/reports/runway`, `/reports/cash-flow`, `/reports/by-category`, `/health/assessment`, `/transactions?limit=`, `/funds` |
-| funds | `GET /funds`, `/funds/:id`, `/funds/:id/history`, `/transactions?fundId=`, `POST /funds` (drawer "Nuevo fondo"), `PATCH /funds/:id`, `DELETE /funds/:id` |
-| transactions | `GET /activity` (+filters, `?type=transaction\|transfer` para filtrar por tab; `?subtype=income\|expense` para tabs de tipo), `POST/GET/PATCH/DELETE /transactions/:id` (`PATCH` también reasigna fondo desde la fila), `GET /funds` (opciones del reassign por fila) |
+| funds | `GET /funds`, `/funds/:id`, `/funds/:id/history`, `/transactions?fundId=`, `POST /funds` (drawer "Nuevo fondo"), `PATCH /funds/:id`, `POST /funds/:id/archive`, `POST /funds/:id/restore`, `GET /funds?status=archived` (página Archivados), `DELETE /funds/:id` |
+| transactions | `GET /activity` (+filters, `?type=transaction\|transfer` para filtrar por tab; `?subtype=income\|expense` para tabs de tipo), `POST/GET/PATCH/DELETE /transactions/:id` (`PATCH` también reasigna fondo desde la fila), `GET /funds` (opciones del reassign por fila), `GET /funds?includeArchived=true` (selector del formulario, vía `useFundsAll`, para mostrar el fondo archivado al editar) |
 | categories | `GET /categories` (devuelve todas; filtro mine/system/all es client-side vía `isSystem`), `POST /categories` (drawer Nueva), `PATCH /categories/:id` (drawer Editar), `DELETE /categories/:id` (solo propias), `GET /reports/by-category` |
 | transfers | `POST /transfers`, `GET /funds` |
 | health | `GET /health/assessment`, `GET/PUT /health/profile` |

@@ -80,6 +80,8 @@ export interface ActivityItem {
   originalCurrency?: string | null
   exchangeRate?: string | null
   updatedAt?: string
+  // patrimonio total tras este movimiento (opcional: la web puede desplegarse antes que la API)
+  netWorthAfter?: string
   // transfer-specific
   fromFundId?: string
   toFundId?: string

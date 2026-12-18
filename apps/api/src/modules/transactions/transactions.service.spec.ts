@@ -1,4 +1,8 @@
-import { BadRequestException, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  NotFoundException,
+} from '@nestjs/common';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { Test, TestingModule } from '@nestjs/testing';
 import { TransactionsService } from './transactions.service';
@@ -32,6 +36,7 @@ const mockCategoryRepo = {
 
 const mockFundsService = {
   findOneOrThrow: jest.fn(),
+  findActiveOrThrow: jest.fn(),
 };
 
 const mockUsersService = {
@@ -159,6 +164,27 @@ describe('TransactionsService', () => {
       expect(mockTransactionRepo.create).toHaveBeenCalledWith(
         expect.objectContaining({ userId: 'user-123' }),
       );
+    });
+
+    it('requiere que el fondo esté activo y no guarda si está archivado', async () => {
+      mockFundsService.findActiveOrThrow.mockRejectedValueOnce(
+        new ConflictException('Fund is archived'),
+      );
+
+      await expect(
+        service.create('user-123', {
+          fundId: 'f-archived',
+          amount: '1000',
+          type: TransactionType.EXPENSE,
+          occurredOn: '2025-01-01',
+          categoryId: 'c1',
+        }),
+      ).rejects.toThrow(new ConflictException('Fund is archived'));
+      expect(mockFundsService.findActiveOrThrow).toHaveBeenCalledWith(
+        'user-123',
+        'f-archived',
+      );
+      expect(mockTransactionRepo.save).not.toHaveBeenCalled();
     });
 
     it('convierte una transacción en USD a CLP y guarda los campos original', async () => {
@@ -334,6 +360,61 @@ describe('TransactionsService', () => {
         }),
       );
       expect(mockUsersService.findById).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('update: fondo archivado', () => {
+    const existing = () =>
+      ({
+        id: 'tx-1',
+        userId: 'user-123',
+        fundId: 'f-archived',
+        amount: '5000',
+        currency: 'CLP',
+      }) as unknown as Transaction;
+
+    beforeEach(() => {
+      mockTransactionRepo.findOne.mockResolvedValue(existing());
+      mockTransactionRepo.save.mockImplementation((v: unknown) =>
+        Promise.resolve(v),
+      );
+    });
+
+    it.each([
+      ['sin fundId', {}],
+      ['con el mismo fundId', { fundId: 'f-archived' }],
+    ])(
+      'no revisa el estado del fondo al editar %s',
+      async (_label, fundPatch) => {
+        await service.update('user-123', 'tx-1', {
+          ...fundPatch,
+          description: 'editada',
+        });
+
+        expect(mockFundsService.findActiveOrThrow).not.toHaveBeenCalled();
+        expect(mockFundsService.findOneOrThrow).not.toHaveBeenCalled();
+        expect(mockTransactionRepo.save).toHaveBeenCalledWith(
+          expect.objectContaining({
+            fundId: 'f-archived',
+            description: 'editada',
+          }),
+        );
+      },
+    );
+
+    it('exige un fondo activo al mover la transacción a otro fondo', async () => {
+      mockFundsService.findActiveOrThrow.mockRejectedValueOnce(
+        new ConflictException('Fund is archived'),
+      );
+
+      await expect(
+        service.update('user-123', 'tx-1', { fundId: 'f-other' }),
+      ).rejects.toThrow(new ConflictException('Fund is archived'));
+      expect(mockFundsService.findActiveOrThrow).toHaveBeenCalledWith(
+        'user-123',
+        'f-other',
+      );
+      expect(mockTransactionRepo.save).not.toHaveBeenCalled();
     });
   });
 

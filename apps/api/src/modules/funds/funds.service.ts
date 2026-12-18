@@ -8,11 +8,14 @@ import { DataSource, IsNull, QueryFailedError, Repository } from 'typeorm';
 import { assignDefined } from '../../common/utils/assign-defined';
 import { HealthFramework } from '../health/entities/health-profile.entity';
 import { HealthService } from '../health/health.service';
+import { assertFundIsActive } from './assert-fund-is-active';
 import { CreateFundDto } from './dto/create-fund.dto';
 import { CreatePresetFundsDto } from './dto/create-preset-funds.dto';
 import { FundHistoryPointDto } from './dto/fund-history-point.dto';
+import { FundStatusFilter } from './dto/fund-query.dto';
 import { UpdateFundDto } from './dto/update-fund.dto';
 import { Fund } from './entities/fund.entity';
+import { FundArchiveReason } from './enums/fund-archive-reason.enum';
 import { FundPresetType } from './enums/fund-preset.enum';
 
 const UNIQUE_VIOLATION = '23505';
@@ -45,11 +48,20 @@ export class FundsService {
   async findAllWithBalances(
     userId: string,
     includeArchived = false,
+    status: FundStatusFilter = 'active',
   ): Promise<FundWithBalance[]> {
-    const funds = await this.fundsRepository.find({
-      where: includeArchived ? { userId } : { userId, archivedAt: IsNull() },
-      order: { createdAt: 'ASC' },
-    });
+    const funds =
+      status === 'archived'
+        ? await this.fundsRepository.find({
+            where: { userId, archiveReason: FundArchiveReason.ARCHIVED },
+            order: { archivedAt: 'DESC' },
+          })
+        : await this.fundsRepository.find({
+            where: includeArchived
+              ? { userId }
+              : { userId, archivedAt: IsNull() },
+            order: { createdAt: 'ASC' },
+          });
 
     if (funds.length === 0) {
       return [];
@@ -82,6 +94,13 @@ export class FundsService {
     return fund;
   }
 
+  // 404 if the fund isn't the user's, 409 if it's archived.
+  async findActiveOrThrow(userId: string, id: string): Promise<Fund> {
+    const fund = await this.findOneOrThrow(userId, id);
+    assertFundIsActive(fund);
+    return fund;
+  }
+
   async update(
     userId: string,
     id: string,
@@ -90,19 +109,45 @@ export class FundsService {
     const fund = await this.findOneOrThrow(userId, id);
     assignDefined(fund, dto);
     const saved = await this.save(fund);
-    const balance =
-      (await this.getBalancesByFundId(userId)).get(saved.id) ?? '0';
-    return { fund: saved, balance };
+    return this.withBalance(userId, saved);
   }
 
   async remove(userId: string, id: string): Promise<FundWithBalance> {
     const fund = await this.findOneOrThrow(userId, id);
+    this.assertNotActiveFrameworkFund(fund);
     fund.archivedAt = new Date();
+    fund.archiveReason = FundArchiveReason.DELETED;
     fund.isOperative = false;
     const saved = await this.save(fund);
-    const balance =
-      (await this.getBalancesByFundId(userId)).get(saved.id) ?? '0';
-    return { fund: saved, balance };
+    return this.withBalance(userId, saved);
+  }
+
+  async archive(userId: string, id: string): Promise<FundWithBalance> {
+    const fund = await this.findOneOrThrow(userId, id);
+    this.assertNotActiveFrameworkFund(fund);
+    // Already out of the active lists: keep its reason, so a deleted fund
+    // can't be turned into a restorable one.
+    if (fund.archivedAt !== null) {
+      return this.withBalance(userId, fund);
+    }
+    fund.archivedAt = new Date();
+    fund.archiveReason = FundArchiveReason.ARCHIVED;
+    fund.isOperative = false;
+    const saved = await this.save(fund);
+    return this.withBalance(userId, saved);
+  }
+
+  async restore(userId: string, id: string): Promise<FundWithBalance> {
+    const fund = await this.findOneOrThrow(userId, id);
+    if (fund.archiveReason !== FundArchiveReason.ARCHIVED) {
+      throw new ConflictException('Only archived funds can be restored');
+    }
+    fund.archivedAt = null;
+    fund.archiveReason = null;
+    fund.isOperative = true;
+    // save() turns a clash with an active fund's name into a 409.
+    const saved = await this.save(fund);
+    return this.withBalance(userId, saved);
   }
 
   async getBalanceForFund(userId: string, fundId: string): Promise<string> {
@@ -175,6 +220,25 @@ export class FundsService {
   ): Promise<Fund[]> {
     const framework = PRESET_TO_FRAMEWORK[dto.preset];
     return this.healthService.provisionFrameworkFunds(userId, framework);
+  }
+
+  // Framework funds are only archived/reactivated by
+  // HealthService.provisionFrameworkFunds (framework switch).
+  private assertNotActiveFrameworkFund(fund: Fund): void {
+    if (fund.frameworkSlot !== null && fund.archivedAt === null) {
+      throw new ConflictException(
+        'Framework funds cannot be deleted or archived',
+      );
+    }
+  }
+
+  private async withBalance(
+    userId: string,
+    fund: Fund,
+  ): Promise<FundWithBalance> {
+    const balance =
+      (await this.getBalancesByFundId(userId)).get(fund.id) ?? '0';
+    return { fund, balance };
   }
 
   private async save(fund: Fund): Promise<Fund> {

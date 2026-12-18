@@ -1,10 +1,15 @@
-import { BadRequestException, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  NotFoundException,
+} from '@nestjs/common';
 import { getDataSourceToken, getRepositoryToken } from '@nestjs/typeorm';
 import { Test } from '@nestjs/testing';
 import { DataSource, Repository } from 'typeorm';
 import { TransfersService } from './transfers.service';
 import { Transfer } from './entities/transfer.entity';
 import { Fund, FundClassification } from '../funds/entities/fund.entity';
+import { FundArchiveReason } from '../funds/enums/fund-archive-reason.enum';
 
 describe('TransfersService', () => {
   let transfersService: TransfersService;
@@ -109,6 +114,37 @@ describe('TransfersService', () => {
       transfersService.create('user-1', baseDto),
     ).rejects.toBeInstanceOf(NotFoundException);
   });
+
+  it.each([
+    [
+      'source',
+      { id: 'fund-1', archived: true },
+      { id: 'fund-2', archived: false },
+    ],
+    [
+      'destination',
+      { id: 'fund-1', archived: false },
+      { id: 'fund-2', archived: true },
+    ],
+  ])(
+    'rejects with 409 Fund is archived when the %s fund is archived, without saving',
+    async (_side, from, to) => {
+      const asFund = ({ id, archived }: { id: string; archived: boolean }) =>
+        buildFund({
+          id,
+          archivedAt: archived ? new Date() : null,
+          archiveReason: archived ? FundArchiveReason.ARCHIVED : null,
+        });
+      fundsRepositoryInTransaction.findOne
+        .mockResolvedValueOnce(asFund(from))
+        .mockResolvedValueOnce(asFund(to));
+
+      await expect(transfersService.create('user-1', baseDto)).rejects.toThrow(
+        new ConflictException('Fund is archived'),
+      );
+      expect(manager.save).not.toHaveBeenCalled();
+    },
+  );
 
   it('creates the transfer in a single transaction when both funds are owned', async () => {
     fundsRepositoryInTransaction.findOne

@@ -1,3 +1,6 @@
+import type { Fund } from '../funds/types'
+import { activeFunds } from '../funds/utils'
+
 const MONTHS = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic']
 
 export function formatDateLabel(iso: string): string {
@@ -17,6 +20,10 @@ export function computeQuickAmounts(fromBalance: bigint): QuickAmount[] {
     { label: '75%', value: (fromBalance * 3n) / 4n },
     { label: 'Todo', value: fromBalance },
   ]
+}
+
+export function transferPickerOptions(funds: Fund[], direction: 'from' | 'to', exclude: string | null): Fund[] {
+  return activeFunds(funds).filter((f) => f.id !== exclude && (direction === 'to' || BigInt(f.balance) > 0n))
 }
 
 export function validateTransferAmount(amount: bigint, fromBalance: bigint): string | null {
