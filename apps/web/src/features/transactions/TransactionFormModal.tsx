@@ -6,7 +6,8 @@ import { DateInput } from '../../components/ui/DateInput'
 import { SegmentedTabs } from '../../components/ui/SegmentedTabs'
 import { Button } from '../../components/ui/Button'
 import { TrashIcon } from '../../components/ui/icons'
-import { activeFunds, useFunds } from '../funds'
+import { useFunds } from '../funds/hooks'
+import { activeFunds } from '../funds/utils'
 import { useCategories } from '../categories'
 import {
   formatThousands,
