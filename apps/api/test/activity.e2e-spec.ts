@@ -1,4 +1,5 @@
 import { INestApplication } from '@nestjs/common';
+import { ThrottlerStorageService, getStorageToken } from '@nestjs/throttler';
 import { DataSource } from 'typeorm';
 import request from 'supertest';
 import type { App } from 'supertest/types';
@@ -24,6 +25,7 @@ interface ActivityRow {
   fromFundId?: string;
   toFundId?: string;
   note?: string | null;
+  netWorthAfter?: string;
 }
 
 interface ActivityBody {
@@ -51,6 +53,7 @@ describe('GET /activity (e2e)', () => {
   let seedA: Seed;
   let userB: TestUser;
   let bIncomeId: string;
+  const extraUserIds: string[] = [];
 
   const auth = (user: TestUser) => `Bearer ${user.accessToken}`;
 
@@ -139,6 +142,34 @@ describe('GET /activity (e2e)', () => {
     return res.body as ActivityBody;
   }
 
+  async function netWorthTotal(user: TestUser): Promise<string> {
+    const res = await request(app.getHttpServer())
+      .get(`/${GLOBAL_PREFIX}/reports/net-worth`)
+      .set('Authorization', auth(user))
+      .expect(200);
+    return (res.body as { total: string }).total;
+  }
+
+  // POST /auth/register admite 5 por minuto por IP; esta suite registra más
+  // usuarios, así que se reinician los contadores del throttler en memoria.
+  function resetThrottle() {
+    const storage = app.get<ThrottlerStorageService>(getStorageToken());
+    for (const record of storage.storage.values()) {
+      record.totalHits.forEach((_, name) => record.totalHits.set(name, 0));
+      record.isBlocked = false;
+    }
+  }
+
+  async function freshSeed(label: string): Promise<Seed> {
+    resetThrottle();
+    const seed = await seedActivity(label);
+    extraUserIds.push(seed.user.userId);
+    return seed;
+  }
+
+  const nwById = (body: ActivityBody) =>
+    Object.fromEntries(body.data.map((r) => [r.id, r.netWorthAfter]));
+
   const superRowOccurredOn = (body: ActivityBody) => body.data[2].occurredOn;
   const ids = (body: ActivityBody) => body.data.map((r) => r.id);
 
@@ -167,7 +198,11 @@ describe('GET /activity (e2e)', () => {
   });
 
   afterAll(async () => {
-    await deleteTestUsers(dataSource, [seedA.user.userId, userB.userId]);
+    await deleteTestUsers(dataSource, [
+      seedA.user.userId,
+      userB.userId,
+      ...extraUserIds,
+    ]);
     await app.close();
   });
 
@@ -301,5 +336,178 @@ describe('GET /activity (e2e)', () => {
       description: 'Ingreso B',
     });
     expect(ids(body)).not.toContain(seedA.sueldoId);
+  });
+  describe('netWorthAfter', () => {
+    it('cada fila trae netWorthAfter acumulado por fecha', async () => {
+      const body = await activity(seedA.user);
+
+      expect(nwById(body)).toEqual({
+        [seedA.sueldoId]: '1000000',
+        [seedA.superId]: '958000',
+        [seedA.ahorroId]: '958000',
+        [seedA.farmaciaId]: '943000',
+      });
+    });
+
+    it('la fila más reciente es igual a /reports/net-worth', async () => {
+      const body = await activity(seedA.user);
+      const total = await netWorthTotal(seedA.user);
+
+      expect(total).toBe('943000');
+      expect(body.data[0].netWorthAfter).toBe(total);
+    });
+
+    it('el valor no cambia con filtros', async () => {
+      const byFund = await activity(seedA.user, {
+        fundId: seedA.disponibleId,
+      });
+      expect(nwById(byFund)[seedA.superId]).toBe('958000');
+
+      const byType = await activity(seedA.user, { type: 'transfer' });
+      expect(nwById(byType)[seedA.ahorroId]).toBe('958000');
+
+      const byQ = await activity(seedA.user, { q: 'Farmacia' });
+      expect(ids(byQ)).toEqual([seedA.farmaciaId]);
+      expect(byQ.data[0].netWorthAfter).toBe('943000');
+
+      const byTo = await activity(seedA.user, { to: '2026-06-03' });
+      expect(byTo.data[0].netWorthAfter).toBe('958000');
+    });
+
+    it('es estable entre páginas', async () => {
+      const full = await activity(seedA.user, { limit: 20 });
+      const paged: ActivityRow[] = [];
+      for (let page = 1; page <= 4; page++) {
+        const body = await activity(seedA.user, { limit: 1, page });
+        paged.push(...body.data);
+      }
+
+      expect(paged.map((r) => [r.id, r.netWorthAfter])).toEqual(
+        full.data.map((r) => [r.id, r.netWorthAfter]),
+      );
+    });
+
+    it('movimientos con misma fecha y mismo created_at quedan en orden estable', async () => {
+      const seed = await freshSeed('activity-nw-tie');
+      const tieIds: string[] = [];
+      for (const amount of ['100', '200', '300']) {
+        tieIds.push(
+          await post(seed.user, 'transactions', {
+            fundId: seed.disponibleId,
+            categoryId: seed.superCategoryId,
+            type: 'expense',
+            amount,
+            occurredOn: '2026-06-06',
+            description: `Empate ${amount}`,
+          }),
+        );
+      }
+      await dataSource.query(
+        'UPDATE transactions SET created_at = $1 WHERE id = ANY($2)',
+        ['2026-06-06T12:00:00Z', tieIds],
+      );
+
+      const first = await activity(seed.user);
+      const second = await activity(seed.user);
+      const pairs = (b: ActivityBody) =>
+        b.data.map((r) => [r.id, r.netWorthAfter]);
+      expect(pairs(second)).toEqual(pairs(first));
+
+      const tieRows = first.data.slice(0, 3);
+      expect(tieRows.map((r) => r.id).sort()).toEqual([...tieIds].sort());
+      const values = tieRows.map((r) => r.netWorthAfter);
+      expect(new Set(values).size).toBe(3);
+      // descendente: cada fila = la siguiente (más antigua) − su monto
+      const below = [...values.slice(1), '943000'];
+      tieRows.forEach((row, i) => {
+        expect(BigInt(row.netWorthAfter!)).toBe(
+          BigInt(below[i]!) - BigInt(row.amount),
+        );
+      });
+      expect(first.data[0].netWorthAfter).toBe(await netWorthTotal(seed.user));
+    });
+
+    it('fecha atrasada recalcula las filas posteriores', async () => {
+      const seed = await freshSeed('activity-nw-backdated');
+      await post(seed.user, 'transactions', {
+        fundId: seed.disponibleId,
+        categoryId: seed.superCategoryId,
+        type: 'expense',
+        amount: '1000',
+        occurredOn: '2026-06-02',
+        description: 'Atrasado',
+      });
+
+      const body = await activity(seed.user);
+      const nw = nwById(body);
+      expect(nw[seed.sueldoId]).toBe('1000000');
+      expect(nw[seed.superId]).toBe('957000');
+      expect(nw[seed.farmaciaId]).toBe('942000');
+      expect(body.data[0].netWorthAfter).toBe(await netWorthTotal(seed.user));
+    });
+
+    it('editar y borrar un movimiento antiguo mantiene el invariante', async () => {
+      const seed = await freshSeed('activity-nw-edit');
+
+      await request(app.getHttpServer())
+        .patch(`/${GLOBAL_PREFIX}/transactions/${seed.sueldoId}`)
+        .set('Authorization', auth(seed.user))
+        .send({ amount: '900000' })
+        .expect(200);
+      const afterEdit = await activity(seed.user);
+      expect(nwById(afterEdit)[seed.farmaciaId]).toBe('843000');
+      expect(afterEdit.data[0].netWorthAfter).toBe(
+        await netWorthTotal(seed.user),
+      );
+
+      await request(app.getHttpServer())
+        .delete(`/${GLOBAL_PREFIX}/transactions/${seed.superId}`)
+        .set('Authorization', auth(seed.user))
+        .expect(204);
+      const afterDelete = await activity(seed.user);
+      expect(nwById(afterDelete)[seed.farmaciaId]).toBe('885000');
+      expect(afterDelete.data[0].netWorthAfter).toBe(
+        await netWorthTotal(seed.user),
+      );
+    });
+
+    it('moneda extranjera suma el monto en CLP', async () => {
+      const seed = await freshSeed('activity-nw-usd');
+      const usdId = await post(seed.user, 'transactions', {
+        fundId: seed.disponibleId,
+        categoryId: seed.sueldoCategoryId,
+        type: 'income',
+        amount: '0',
+        originalAmount: '1000',
+        originalCurrency: 'USD',
+        exchangeRate: '950',
+        occurredOn: '2026-06-06',
+        description: 'Ingreso USD',
+      });
+
+      const body = await activity(seed.user);
+      expect(body.data[0]).toMatchObject({
+        id: usdId,
+        amount: '9500',
+        originalAmount: '1000',
+        netWorthAfter: '952500',
+      });
+      expect(body.data[0].netWorthAfter).toBe(await netWorthTotal(seed.user));
+    });
+
+    it('fondos archivados cuentan', async () => {
+      const seed = await freshSeed('activity-nw-archived');
+      const before = await activity(seed.user);
+
+      await request(app.getHttpServer())
+        .delete(`/${GLOBAL_PREFIX}/funds/${seed.reservaId}`)
+        .set('Authorization', auth(seed.user))
+        .expect(200);
+
+      const after = await activity(seed.user);
+      expect(nwById(after)).toEqual(nwById(before));
+      expect(after.data[0].netWorthAfter).toBe('943000');
+      expect(after.data[0].netWorthAfter).toBe(await netWorthTotal(seed.user));
+    });
   });
 });

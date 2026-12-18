@@ -23,6 +23,7 @@ describe('ActivityService', () => {
       original_amount: '999',
       original_currency: 'USD',
       exchange_rate: '948.950000',
+      net_worth_after: '943000',
     },
   ];
   const mockDataSource = {
@@ -52,5 +53,13 @@ describe('ActivityService', () => {
         exchangeRate: '948.950000',
       }),
     );
+  });
+
+  it('mapea net_worth_after a netWorthAfter como string', async () => {
+    mockDataSource.query
+      .mockResolvedValueOnce(rows)
+      .mockResolvedValueOnce([{ total: '1' }]);
+    const result = await service.findAll('user-1', {});
+    expect(result.data[0].netWorthAfter).toBe('943000');
   });
 });
