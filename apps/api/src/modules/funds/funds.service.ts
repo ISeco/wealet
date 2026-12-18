@@ -8,6 +8,7 @@ import { DataSource, IsNull, QueryFailedError, Repository } from 'typeorm';
 import { assignDefined } from '../../common/utils/assign-defined';
 import { HealthFramework } from '../health/entities/health-profile.entity';
 import { HealthService } from '../health/health.service';
+import { assertFundIsActive } from './assert-fund-is-active';
 import { CreateFundDto } from './dto/create-fund.dto';
 import { CreatePresetFundsDto } from './dto/create-preset-funds.dto';
 import { FundHistoryPointDto } from './dto/fund-history-point.dto';
@@ -90,6 +91,13 @@ export class FundsService {
     if (!fund) {
       throw new NotFoundException('Fund not found');
     }
+    return fund;
+  }
+
+  // 404 if the fund isn't the user's, 409 if it's archived.
+  async findActiveOrThrow(userId: string, id: string): Promise<Fund> {
+    const fund = await this.findOneOrThrow(userId, id);
+    assertFundIsActive(fund);
     return fund;
   }
 

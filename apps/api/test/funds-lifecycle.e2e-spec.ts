@@ -252,14 +252,13 @@ describe('Fund lifecycle characterization (e2e)', () => {
     }
   });
 
-  // Task 3 flips this test to expect 409 (Fund is archived).
-  it('hoy la API acepta una transacción nueva en un fondo eliminado', async () => {
+  it('una transacción nueva en un fondo eliminado devuelve 409 Fund is archived', async () => {
     const fund = await createFund('Ciclo tx nueva');
     await deleteFund(fund.id);
 
-    const res = await postTransaction(fund.id, '500').expect(201);
+    const res = await postTransaction(fund.id, '500').expect(409);
 
-    expect((res.body as TransactionBody).fundId).toBe(fund.id);
+    expect((res.body as { message: string }).message).toBe('Fund is archived');
   });
 
   it('editar una transacción existente de un fondo eliminado enviando el mismo fundId funciona', async () => {
@@ -465,6 +464,130 @@ describe('Fund lifecycle characterization (e2e)', () => {
         (f) => f.id === fund.id,
       );
       expect(archived?.archiveReason).toBe('archived');
+    });
+  });
+
+  describe('movimientos en fondos archivados', () => {
+    function postTransfer(fromFundId: string, toFundId: string) {
+      return request(app.getHttpServer())
+        .post(url('/transfers'))
+        .set(auth())
+        .send({
+          fromFundId,
+          toFundId,
+          amount: '100',
+          occurredOn: '2026-06-02',
+        });
+    }
+
+    function patchTransaction(id: string, body: Record<string, unknown>) {
+      return request(app.getHttpServer())
+        .patch(url(`/transactions/${id}`))
+        .set(auth())
+        .send(body);
+    }
+
+    async function archivedFundWithTransaction(
+      name: string,
+    ): Promise<{ fund: FundBody; txId: string }> {
+      const fund = await createFund(name);
+      const created = await postTransaction(fund.id, '300').expect(201);
+      await archiveFund(fund.id).expect(200);
+      return { fund, txId: (created.body as TransactionBody).id };
+    }
+
+    it('una transacción nueva en un fondo archivado devuelve 409 Fund is archived', async () => {
+      const fund = await createFund('Mov tx archivado');
+      await archiveFund(fund.id).expect(200);
+
+      const res = await postTransaction(fund.id, '500').expect(409);
+
+      expect((res.body as { message: string }).message).toBe(
+        'Fund is archived',
+      );
+    });
+
+    it('una transferencia desde o hacia un fondo archivado devuelve 409 y no se registra', async () => {
+      const active = await createFund('Mov transfer activo');
+      await fundIncome(active.id, '10000');
+      const archived = await createFund('Mov transfer archivado');
+      await fundIncome(archived.id, '10000');
+      await archiveFund(archived.id).expect(200);
+      const before = await listFunds(true);
+
+      for (const [from, to] of [
+        [archived.id, active.id],
+        [active.id, archived.id],
+      ]) {
+        const res = await postTransfer(from, to).expect(409);
+        expect((res.body as { message: string }).message).toBe(
+          'Fund is archived',
+        );
+      }
+
+      const after = await listFunds(true);
+      for (const id of [active.id, archived.id]) {
+        expect(after.find((f) => f.id === id)?.balance).toBe(
+          before.find((f) => f.id === id)?.balance,
+        );
+      }
+    });
+
+    it('una transferencia entre fondos activos sigue funcionando', async () => {
+      const from = await createFund('Mov transfer origen');
+      await fundIncome(from.id, '5000');
+      const to = await createFund('Mov transfer destino');
+
+      await postTransfer(from.id, to.id).expect(201);
+    });
+
+    it('editar una transacción de un fondo archivado sin fundId o con el mismo fundId funciona', async () => {
+      const { fund, txId } = await archivedFundWithTransaction(
+        'Mov editar archivado',
+      );
+
+      const withoutFund = await patchTransaction(txId, {
+        description: 'sin fondo',
+      }).expect(200);
+      expect((withoutFund.body as TransactionBody).fundId).toBe(fund.id);
+
+      const sameFund = await patchTransaction(txId, {
+        fundId: fund.id,
+        amount: '350',
+      }).expect(200);
+      expect((sameFund.body as TransactionBody).fundId).toBe(fund.id);
+      expect((sameFund.body as TransactionBody).amount).toBe('350');
+    });
+
+    it('mover una transacción a otro fondo archivado devuelve 409 y no la cambia', async () => {
+      const { fund, txId } =
+        await archivedFundWithTransaction('Mov mover origen');
+      const other = await createFund('Mov mover otro archivado');
+      await archiveFund(other.id).expect(200);
+
+      const res = await patchTransaction(txId, { fundId: other.id }).expect(
+        409,
+      );
+
+      expect((res.body as { message: string }).message).toBe(
+        'Fund is archived',
+      );
+      const current = await request(app.getHttpServer())
+        .get(url(`/transactions/${txId}`))
+        .set(auth())
+        .expect(200);
+      expect((current.body as TransactionBody).fundId).toBe(fund.id);
+    });
+
+    it('mover una transacción de un fondo archivado a uno activo funciona', async () => {
+      const { txId } = await archivedFundWithTransaction('Mov mover a activo');
+      const target = await createFund('Mov destino activo');
+
+      const res = await patchTransaction(txId, { fundId: target.id }).expect(
+        200,
+      );
+
+      expect((res.body as TransactionBody).fundId).toBe(target.id);
     });
   });
 });

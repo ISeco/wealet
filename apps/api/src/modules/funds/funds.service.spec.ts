@@ -3,6 +3,7 @@ import { getDataSourceToken, getRepositoryToken } from '@nestjs/typeorm';
 import { Test } from '@nestjs/testing';
 import { DataSource, Repository } from 'typeorm';
 import { FundsService } from './funds.service';
+import { assertFundIsActive } from './assert-fund-is-active';
 import { Fund, FundClassification } from './entities/fund.entity';
 import { FundArchiveReason } from './enums/fund-archive-reason.enum';
 import { FundPresetType } from './enums/fund-preset.enum';
@@ -159,6 +160,58 @@ describe('FundsService', () => {
       await expect(
         fundsService.remove('user-1', 'nonexistent'),
       ).rejects.toThrow(NotFoundException);
+    });
+  });
+
+  describe('assertFundIsActive', () => {
+    it('passes for an active fund', () => {
+      expect(() => assertFundIsActive(buildFund())).not.toThrow();
+    });
+
+    it.each(Object.values(FundArchiveReason))(
+      'throws 409 Fund is archived for a fund archived with reason %s',
+      (reason) => {
+        expect(() =>
+          assertFundIsActive(
+            buildFund({ archivedAt: new Date(), archiveReason: reason }),
+          ),
+        ).toThrow(new ConflictException('Fund is archived'));
+      },
+    );
+  });
+
+  describe('findActiveOrThrow', () => {
+    it('returns the fund when it is active, scoped by userId', async () => {
+      const fund = buildFund();
+      fundsRepository.findOne.mockResolvedValue(fund);
+
+      await expect(
+        fundsService.findActiveOrThrow('user-1', 'fund-1'),
+      ).resolves.toBe(fund);
+      expect(fundsRepository.findOne).toHaveBeenCalledWith({
+        where: { id: 'fund-1', userId: 'user-1' },
+      });
+    });
+
+    it('throws 404 when the fund does not exist for the user', async () => {
+      fundsRepository.findOne.mockResolvedValue(null);
+
+      await expect(
+        fundsService.findActiveOrThrow('user-1', 'fund-1'),
+      ).rejects.toBeInstanceOf(NotFoundException);
+    });
+
+    it('throws 409 Fund is archived when the fund is archived', async () => {
+      fundsRepository.findOne.mockResolvedValue(
+        buildFund({
+          archivedAt: new Date(),
+          archiveReason: FundArchiveReason.ARCHIVED,
+        }),
+      );
+
+      await expect(
+        fundsService.findActiveOrThrow('user-1', 'fund-1'),
+      ).rejects.toThrow(new ConflictException('Fund is archived'));
     });
   });
 

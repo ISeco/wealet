@@ -16,6 +16,9 @@ export class ImportPreviewResponseDto {
   rows: ImportRowDto[];
   openingBalances: OpeningBalanceDto[];
   unknownFunds: string[];
+  // Names from the file that match only an archived fund (they are also in
+  // unknownFunds: the import creates a new active fund for them).
+  archivedFundMatches: string[];
   errors: ParseErrorDto[];
   needsYear: boolean;
 }

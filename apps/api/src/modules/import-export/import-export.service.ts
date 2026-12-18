@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Workbook } from 'exceljs';
-import { In, Repository } from 'typeorm';
+import { In, IsNull, Not, Repository } from 'typeorm';
 import { TransactionType } from '../../common/enums/transaction-type.enum';
 import { Category } from '../categories/entities/category.entity';
 import { Fund, FundClassification } from '../funds/entities/fund.entity';
@@ -16,6 +16,8 @@ import { parseLedgerWorkbook } from './parsers/excel-ledger.parser';
 
 const IMPORTED_CATEGORY_NAME = 'Importado';
 const DEFAULT_CURRENCY = 'CLP';
+
+const normalizeFundName = (name: string): string => name.trim().toLowerCase();
 
 @Injectable()
 export class ImportExportService {
@@ -40,19 +42,22 @@ export class ImportExportService {
         rows: [],
         openingBalances: [],
         unknownFunds: [],
+        archivedFundMatches: [],
         errors: [],
         needsYear: true,
       };
     }
 
-    const existingFunds = await this.fundsRepository.find({
-      where: { userId },
-    });
-    const existingFundNames = new Set(
-      existingFunds.map((fund) => fund.name.trim().toLowerCase()),
+    const activeFunds = await this.findActiveFunds(userId);
+    const activeFundNames = new Set(
+      activeFunds.map((fund) => normalizeFundName(fund.name)),
     );
     const unknownFunds = parsed.fundNames.filter(
-      (name) => !existingFundNames.has(name.trim().toLowerCase()),
+      (name) => !activeFundNames.has(normalizeFundName(name)),
+    );
+    const archivedFundMatches = await this.findArchivedFundMatches(
+      userId,
+      unknownFunds,
     );
 
     const existingHashes = await this.getExistingDedupeHashes(
@@ -69,6 +74,7 @@ export class ImportExportService {
       rows,
       openingBalances: parsed.openingBalances,
       unknownFunds,
+      archivedFundMatches,
       errors: parsed.errors,
       needsYear: false,
     };
@@ -172,6 +178,28 @@ export class ImportExportService {
     return new Set(existing.map((t) => t.dedupeHash!));
   }
 
+  private findActiveFunds(userId: string): Promise<Fund[]> {
+    return this.fundsRepository.find({
+      where: { userId, archivedAt: IsNull() },
+    });
+  }
+
+  private async findArchivedFundMatches(
+    userId: string,
+    names: string[],
+  ): Promise<string[]> {
+    if (names.length === 0) {
+      return [];
+    }
+    const archivedFunds = await this.fundsRepository.find({
+      where: { userId, archivedAt: Not(IsNull()) },
+    });
+    const archivedNames = new Set(
+      archivedFunds.map((fund) => normalizeFundName(fund.name)),
+    );
+    return names.filter((name) => archivedNames.has(normalizeFundName(name)));
+  }
+
   private async resolveFunds(
     userId: string,
     rows: ImportRowDto[],
@@ -179,11 +207,10 @@ export class ImportExportService {
     const distinctNames = Array.from(
       new Set(rows.map((row) => row.fundName.trim())),
     );
-    const existingFunds = await this.fundsRepository.find({
-      where: { userId },
-    });
+    // Only active funds: a name matching an archived fund gets a new fund.
+    const activeFunds = await this.findActiveFunds(userId);
     const byName = new Map(
-      existingFunds.map((fund) => [fund.name.trim().toLowerCase(), fund]),
+      activeFunds.map((fund) => [normalizeFundName(fund.name), fund]),
     );
 
     const toCreate = distinctNames.filter(

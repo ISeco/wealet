@@ -43,6 +43,26 @@ async function buildLedgerBuffer(): Promise<Buffer> {
   return Buffer.from(await workbook.xlsx.writeBuffer());
 }
 
+// Same ledger shape as buildLedgerBuffer, for a given fund name and note.
+async function buildLedgerBufferFor(
+  fundName: string,
+  note: string,
+): Promise<Buffer> {
+  const data: unknown[][] = [
+    [],
+    [null, null, null, null, fundName],
+    [null, null, null, null, 0],
+    [null, 'Sueldo Líquido', 'Total'],
+    [],
+    [null, null, null, 'Total c/u', 0],
+  ];
+  const workbook = new Workbook();
+  const worksheet = aoaToWorksheet(workbook, SHEET_NAME, data);
+  worksheet.getCell('E4').value = -5000;
+  worksheet.getCell('E4').note = note;
+  return Buffer.from(await workbook.xlsx.writeBuffer());
+}
+
 function bufferParser(res: any, callback: (err: null, body: Buffer) => void) {
   const chunks: Buffer[] = [];
   res.on('data', (chunk: Buffer) => chunks.push(chunk));
@@ -224,5 +244,119 @@ describe('Import/Export (e2e)', () => {
       .field('year', '2101')
       .attach('file', fileBuffer, 'ledger.xlsx')
       .expect(400);
+  });
+
+  describe('fondos archivados', () => {
+    interface FundBody {
+      id: string;
+      name: string;
+      archivedAt: string | null;
+    }
+
+    const auth = () => ({ Authorization: `Bearer ${accessToken}` });
+
+    async function createFund(name: string): Promise<FundBody> {
+      const res = await request(app.getHttpServer())
+        .post(`/${GLOBAL_PREFIX}/funds`)
+        .set(auth())
+        .send({ name, classification: 'available' })
+        .expect(201);
+      return res.body as FundBody;
+    }
+
+    async function archiveFund(id: string): Promise<void> {
+      await request(app.getHttpServer())
+        .post(`/${GLOBAL_PREFIX}/funds/${id}/archive`)
+        .set(auth())
+        .expect(200);
+    }
+
+    async function preview(buffer: Buffer) {
+      const res = await request(app.getHttpServer())
+        .post(`/${GLOBAL_PREFIX}/import/preview`)
+        .set(auth())
+        .attach('file', buffer, 'ledger.xlsx')
+        .expect(201);
+      return res.body as {
+        rows: ImportRow[];
+        unknownFunds: string[];
+        archivedFundMatches: string[];
+      };
+    }
+
+    async function commit(rows: ImportRow[]) {
+      const res = await request(app.getHttpServer())
+        .post(`/${GLOBAL_PREFIX}/import/commit`)
+        .set(auth())
+        .send({ rows })
+        .expect(201);
+      return res.body as { imported: number; createdFunds: string[] };
+    }
+
+    async function transactionsOfFund(fundId: string): Promise<number> {
+      const res = await request(app.getHttpServer())
+        .get(`/${GLOBAL_PREFIX}/transactions`)
+        .query({ fundId })
+        .set(auth())
+        .expect(200);
+      return (res.body as { total: number }).total;
+    }
+
+    it('un nombre que coincide con un fondo archivado se informa y el import crea un fondo nuevo activo', async () => {
+      const name = 'Import Archivado E2E';
+      const archived = await createFund(name);
+      await archiveFund(archived.id);
+
+      // Different casing/spacing still matches the archived fund.
+      const body = await preview(
+        await buildLedgerBufferFor(
+          `  ${name.toLowerCase()} `,
+          'Compra archivado',
+        ),
+      );
+
+      expect(body.archivedFundMatches).toEqual([`${name.toLowerCase()}`]);
+      expect(body.unknownFunds).toEqual([`${name.toLowerCase()}`]);
+
+      const result = await commit(body.rows);
+
+      expect(result.imported).toBe(1);
+      expect(result.createdFunds).toHaveLength(1);
+      const funds = (
+        await request(app.getHttpServer())
+          .get(`/${GLOBAL_PREFIX}/funds`)
+          .set(auth())
+          .expect(200)
+      ).body as FundBody[];
+      const created = funds.filter(
+        (f) => f.name.trim().toLowerCase() === name.toLowerCase(),
+      );
+      expect(created).toHaveLength(1);
+      expect(created[0].id).not.toBe(archived.id);
+      expect(created[0].archivedAt).toBeNull();
+      expect(await transactionsOfFund(created[0].id)).toBe(1);
+      expect(await transactionsOfFund(archived.id)).toBe(0);
+    });
+
+    it('con un fondo activo del mismo nombre (aunque haya uno archivado) se usa el activo y archivedFundMatches queda vacío', async () => {
+      const name = 'Import Activo E2E';
+      const archived = await createFund(name);
+      await archiveFund(archived.id);
+      const active = await createFund(name);
+
+      const body = await preview(
+        await buildLedgerBufferFor(name, 'Compra activo'),
+      );
+
+      expect(body.archivedFundMatches).toEqual([]);
+      expect(body.unknownFunds).toEqual([]);
+
+      const result = await commit(body.rows);
+
+      expect(result.imported).toBe(1);
+      expect(result.createdFunds).toEqual([]);
+      expect(await transactionsOfFund(active.id)).toBe(1);
+      expect(await transactionsOfFund(archived.id)).toBe(0);
+    });
   });
 });
