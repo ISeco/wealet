@@ -99,6 +99,8 @@ La vista Transacciones muestra transacciones y transferencias mezcladas en un ti
 
 **Trade-off:** TypeORM no soporta UNION nativo — se usa `DataSource.query()` con raw SQL parametrizado. Es aceptable porque es un endpoint de lectura puro, la query usa parámetros posicionales (sin concatenación de strings de usuario), y sigue el patrón ya establecido en `reports.service.ts`.
 
+**`netWorthAfter`:** cada item trae el patrimonio total después del movimiento (string CLP, unidad mínima), calculado con una ventana `SUM(delta) OVER (ORDER BY occurred_on, created_at, id)` sobre todos los movimientos del usuario *antes* de aplicar los filtros (no depende del filtro ni de la página); la lista desempata por `id DESC`.
+
 **`GET /transfers` se mantiene** para el formulario de creación y cualquier uso puntual que no necesite el timeline combinado. `/activity` es el endpoint del listado paginado.
 
 ---

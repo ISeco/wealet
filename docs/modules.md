@@ -66,9 +66,9 @@ Transfers
   POST   /transfers               → atomic debit + credit between funds
 
 Activity (unified timeline — transactions + transfers merged and paginated server-side)
-  GET    /activity?from=&to=&type=transaction|transfer&subtype=income|expense&fundId=&categoryId=&q=&page=&limit=
+  GET    /activity?from=&to=&type=transaction|transfer&subtype=income|expense&fundId=&categoryId=&q=&page=&limit=   (cada ítem incluye netWorthAfter: patrimonio total tras el movimiento)
          → { data: ActivityItem[], total, page, limit }
-         ActivityItem: { type, id, amount, amountFormatted, currency, occurredOn, createdAt,
+         ActivityItem: { type, id, amount, amountFormatted, currency, occurredOn, createdAt, netWorthAfter,  ← netWorthAfter: patrimonio total después del movimiento, independiente de filtros
                          description?, subtype?, fundId?, categoryId?, source?, updatedAt?,  ← transaction fields
                          fromFundId?, toFundId?, note? }                                      ← transfer fields
 

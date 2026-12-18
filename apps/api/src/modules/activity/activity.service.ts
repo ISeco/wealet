@@ -12,6 +12,8 @@ export interface ActivityItem {
   currency: string;
   occurredOn: string;
   createdAt: Date;
+  // patrimonio total después de este movimiento (CLP, unidad mínima)
+  netWorthAfter: string;
   // transaction-specific
   description?: string | null;
   subtype?: 'income' | 'expense';
@@ -35,7 +37,7 @@ export interface PaginatedActivity {
   limit: number;
 }
 
-// Raw row returned by the UNION query (snake_case from Postgres)
+// Raw row returned by the activity query (snake_case from Postgres)
 interface RawActivityRow {
   type: 'transaction' | 'transfer';
   id: string;
@@ -54,10 +56,15 @@ interface RawActivityRow {
   original_amount: string | null;
   original_currency: string | null;
   exchange_rate: string | null;
+  net_worth_after: string;
 }
 
-const UNION_CTE = `
-  WITH tx AS (
+// Patrimonio acumulado: la ventana corre sobre TODOS los movimientos del
+// usuario (sin filtros) y los filtros se aplican después, así netWorthAfter no
+// depende del filtro ni de la página. Ingreso +amount, gasto -amount,
+// transferencia 0 (mueve dinero entre fondos propios).
+const ACTIVITY_CTE = `
+  WITH movements AS (
     SELECT
       'transaction'::text     AS type,
       id,
@@ -75,18 +82,11 @@ const UNION_CTE = `
       updated_at,
       original_amount::text,
       original_currency,
-      exchange_rate::text
+      exchange_rate::text,
+      CASE WHEN type = 'income' THEN amount ELSE -amount END AS delta
     FROM transactions
     WHERE user_id = $1
-      AND ($2::date IS NULL OR occurred_on >= $2::date)
-      AND ($3::date IS NULL OR occurred_on <= $3::date)
-      AND ($4::text IS NULL OR description ILIKE '%' || $4 || '%')
-      AND ($5::text IS NULL OR $5 = 'transaction')
-      AND ($6::text IS NULL OR type::text = $6)
-      AND ($7::uuid IS NULL OR fund_id = $7::uuid)
-      AND ($8::uuid IS NULL OR category_id = $8::uuid)
-  ),
-  tr AS (
+    UNION ALL
     SELECT
       'transfer'::text        AS type,
       id,
@@ -104,18 +104,35 @@ const UNION_CTE = `
       NULL::timestamptz       AS updated_at,
       NULL::text              AS original_amount,
       NULL::text              AS original_currency,
-      NULL::text              AS exchange_rate
+      NULL::text              AS exchange_rate,
+      0::bigint               AS delta
     FROM transfers
     WHERE user_id = $1
-      AND ($2::date IS NULL OR occurred_on >= $2::date)
-      AND ($3::date IS NULL OR occurred_on <= $3::date)
-      AND ($4::text IS NULL OR note ILIKE '%' || $4 || '%')
-      AND ($5::text IS NULL OR $5 = 'transfer')
-      AND $6::text IS NULL
-      AND ($7::uuid IS NULL OR from_fund_id = $7::uuid OR to_fund_id = $7::uuid)
-      AND $8::uuid IS NULL
   ),
-  combined AS (SELECT * FROM tx UNION ALL SELECT * FROM tr)
+  ranked AS (
+    SELECT
+      *,
+      SUM(delta) OVER (
+        ORDER BY occurred_on, created_at, id
+        ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW
+      )::text AS net_worth_after
+    FROM movements
+  ),
+  filtered AS (
+    SELECT *
+    FROM ranked
+    WHERE ($2::date IS NULL OR occurred_on >= $2::date)
+      AND ($3::date IS NULL OR occurred_on <= $3::date)
+      AND ($4::text IS NULL OR description ILIKE '%' || $4 || '%')
+      AND ($5::text IS NULL OR type = $5)
+      AND ($6::text IS NULL OR (type = 'transaction' AND subtype = $6))
+      AND ($7::uuid IS NULL
+        OR (type = 'transaction' AND fund_id = $7::uuid)
+        OR (type = 'transfer'
+          AND (from_fund_id = $7::uuid OR to_fund_id = $7::uuid)))
+      AND ($8::uuid IS NULL
+        OR (type = 'transaction' AND category_id = $8::uuid))
+  )
 `;
 
 @Injectable()
@@ -143,11 +160,11 @@ export class ActivityService {
 
     const [rows, countRows] = (await Promise.all([
       this.dataSource.query(
-        `${UNION_CTE} SELECT * FROM combined ORDER BY occurred_on DESC, created_at DESC LIMIT $9 OFFSET $10`,
+        `${ACTIVITY_CTE} SELECT * FROM filtered ORDER BY occurred_on DESC, created_at DESC, id DESC LIMIT $9 OFFSET $10`,
         [...params, limit, offset],
       ),
       this.dataSource.query(
-        `${UNION_CTE} SELECT COUNT(*)::text AS total FROM combined`,
+        `${ACTIVITY_CTE} SELECT COUNT(*)::text AS total FROM filtered`,
         params,
       ),
     ])) as [RawActivityRow[], [{ total: string }]];
@@ -170,6 +187,7 @@ export class ActivityService {
       currency: row.currency,
       occurredOn: row.occurred_on,
       createdAt: row.created_at,
+      netWorthAfter: row.net_worth_after,
     };
 
     if (row.type === 'transfer') {

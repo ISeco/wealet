@@ -56,6 +56,7 @@ export function toTableRow(item: ActivityItem): TableRow {
         note: item.note ?? null,
         createdAt: item.createdAt,
       },
+      netWorthAfter: item.netWorthAfter ?? null,
     }
   }
   return {
@@ -77,5 +78,6 @@ export function toTableRow(item: ActivityItem): TableRow {
       createdAt: item.createdAt,
       updatedAt: item.updatedAt ?? item.createdAt,
     },
+    netWorthAfter: item.netWorthAfter ?? null,
   }
 }
