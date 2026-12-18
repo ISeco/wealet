@@ -6,9 +6,13 @@ import { DateInput } from '../../components/ui/DateInput'
 import { SegmentedTabs } from '../../components/ui/SegmentedTabs'
 import { Button } from '../../components/ui/Button'
 import { TrashIcon } from '../../components/ui/icons'
-import { activeFunds, useFunds } from '../funds'
+import { useFundsAll } from '../funds/hooks'
+import { selectableFunds } from '../funds/utils'
+import { FundSelect } from '../funds/components/FundSelect'
+import { projectFundBalance } from '../funds/projection'
 import { useCategories } from '../categories'
 import {
+  formatMoney,
   formatThousands,
   parseMoney,
   convertToBaseMinor,
@@ -33,9 +37,17 @@ function minorUnitsToInput(amount: string): string {
   return BigInt(amount).toString()
 }
 
+function baseAmountMinorOrEmpty(amount: string): string {
+  try {
+    return parseMoney(amount, CURRENCY)
+  } catch {
+    return ''
+  }
+}
+
 export function TransactionFormModal({ transaction, onClose }: TransactionFormModalProps) {
   const isEditing = transaction !== null
-  const { data: funds } = useFunds()
+  const { data: funds } = useFundsAll()
   const { data: categories } = useCategories()
 
   const [type, setType] = useState<TransactionType>(transaction?.type ?? 'expense')
@@ -69,6 +81,7 @@ export function TransactionFormModal({ transaction, onClose }: TransactionFormMo
 
   const isSaving = createMutation.isPending || updateMutation.isPending
   const filteredCategories = (categories ?? []).filter((category) => category.type === type)
+  const fundOptions = selectableFunds(funds ?? [], transaction?.fundId ?? null)
   const selectedFund = (funds ?? []).find((fund) => fund.id === fundId)
 
   const isForeign = entryCurrency !== CURRENCY
@@ -86,6 +99,25 @@ export function TransactionFormModal({ transaction, onClose }: TransactionFormMo
     foreignMinor = ''
     previewBaseMinor = ''
   }
+
+  const projectionMinor = isForeign ? previewBaseMinor : baseAmountMinorOrEmpty(amount)
+  const projectedBalance = selectedFund
+    ? projectFundBalance({
+        fund: selectedFund,
+        type,
+        amountMinor: projectionMinor,
+        original: transaction
+          ? { fundId: transaction.fundId, type: transaction.type, amount: transaction.amount }
+          : null,
+      })
+    : null
+  const currentBalance = selectedFund ? BigInt(selectedFund.balance) : 0n
+  const projectedColor =
+    projectedBalance === null || projectedBalance === currentBalance
+      ? 'var(--text)'
+      : projectedBalance > currentBalance
+        ? 'var(--pos)'
+        : 'var(--neg)'
 
   async function handlePrefillRate() {
     try {
@@ -328,19 +360,18 @@ export function TransactionFormModal({ transaction, onClose }: TransactionFormMo
           </div>
         )}
 
-        <Select
+        <FundSelect
           ref={register('fundId')}
+          variant="compact"
           label="Fondo de origen"
           placeholder="Selecciona un fondo"
-          value={fundId}
-          onChange={(event) => {
-            setFundId(event.target.value)
+          options={fundOptions}
+          selected={selectedFund ?? null}
+          onChange={(id) => {
+            setFundId(id)
             clearFieldError('fundId')
           }}
-          options={activeFunds(funds ?? []).map((fund) => ({ value: fund.id, label: fund.name }))}
-          required
-          error={fieldErrors.fundId}
-          style={{ height: 44, borderRadius: 10 }}
+          error={fieldErrors.fundId ? 'Selecciona un fondo.' : undefined}
         />
 
         <Select
@@ -392,6 +423,15 @@ export function TransactionFormModal({ transaction, onClose }: TransactionFormMo
               {type === 'expense' ? 'Este gasto saldrá de ' : 'Este ingreso entrará a '}
               <b style={{ color: 'var(--text)' }}>{selectedFund.name}</b>
               {type === 'expense' ? ', reduciendo su saldo disponible.' : ', aumentando su saldo disponible.'}
+              {projectedBalance !== null && (
+                <div style={{ marginTop: 4, fontVariantNumeric: 'tabular-nums' }}>
+                  Saldo actual {formatMoney(selectedFund.balance, CURRENCY)} → Quedará{' '}
+                  <b style={{ color: projectedColor }}>{formatMoney(String(projectedBalance), CURRENCY)}</b>
+                </div>
+              )}
+              {projectedBalance !== null && projectedBalance < 0n && (
+                <div style={{ marginTop: 2, color: 'var(--neg)' }}>El fondo quedará en negativo</div>
+              )}
             </div>
           </div>
         )}
