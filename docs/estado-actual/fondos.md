@@ -10,3 +10,16 @@
 - `GET /reports/runway` excluye fondos archivados.
 - Responsive: resumen por clasificación usa el mismo container query de `StatRow`; el grid `FundHeaderCard`+`FundStatsColumn` usa `auto-fit`/`minmax(320px,1fr)` (con 2 ítems no hay estado intermedio con hueco).
 - Usa `Button`/`SegmentedTabs`/icons/`classColor()` compartidos; `CLASS_ORDER` y `MONTH_NAMES` centralizados (sin arrays locales duplicados).
+- **Archivar / restaurar**: `POST /funds/:id/archive` y `/restore` (ver ADR-10). Archivar (con o sin saldo, con aviso) guarda `archive_reason = 'archived'` y `isOperative = false`; restaurar lo deja activo con `isOperative = true`. `/fondos` muestra el enlace `Archivados (N)` (solo si N > 0) hacia `/fondos/archivados`, que lista únicamente los fondos archivados por el usuario (`GET /funds?status=archived`) con botón Restaurar. Los eliminados o archivados por cambio de framework no aparecen y no se restauran.
+- Detalle de un fondo archivado: solo lectura (banner "Fondo archivado el … Es de solo lectura."; Restaurar solo si lo archivó el usuario, sin Archivar/Eliminar/Editar). Restaurar con el nombre ocupado muestra "Ya tienes un fondo activo con este nombre. Renómbralo antes de restaurar este."
+- Fondos del framework activo: en el detalle no hay Archivar ni Eliminar, solo el aviso "Este fondo pertenece a tu framework de salud financiera…" (API: 409 `Framework funds cannot be deleted or archived`). Los fondos propios muestran Archivar (diálogo neutro, `ConfirmDialog tone="neutral"`) y Eliminar (diálogo de peligro).
+- Movimientos nuevos (transacción o transferencia) en un fondo archivado → 409 `Fund is archived`; el selector de origen y Transferencias solo ofrecen fondos activos.
+- Eliminar no es restaurable: el texto del diálogo lo dice y los movimientos se conservan y siguen contando en el patrimonio.
+- **Paso de producción** (migración `AddArchiveReasonToFunds`): correr `pnpm --filter api migration:run:prod` **antes** de que suba la API nueva. Antes, revisar a mano con la consulta de control los fondos de framework archivados mientras su framework sigue activo (la migración marca todo fondo archivado con `framework_slot` como `framework_switch`; comparar el slot con `framework_activo` — los prefijos son `50_30_20_`, `jars_`, `profit_first:`):
+  ```sql
+  SELECT f.id, f.user_id, f.name, f.framework_slot, f.archived_at, hp.framework AS framework_activo
+  FROM funds f
+  LEFT JOIN health_profiles hp ON hp.user_id = f.user_id
+  WHERE f.framework_slot IS NOT NULL AND f.archived_at IS NOT NULL
+  ORDER BY f.user_id, f.archived_at;
+  ```
