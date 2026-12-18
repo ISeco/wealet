@@ -18,6 +18,7 @@ const fund = (id: string, name: string): Fund => ({
   frameworkSlot: null,
   targetPercentage: null,
   archivedAt: null,
+  archiveReason: null,
   balance: '0',
   balanceFormatted: '$0',
   createdAt: '2026-01-01T00:00:00.000Z',
