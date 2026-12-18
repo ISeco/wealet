@@ -6,7 +6,6 @@ Personal finance app built on an envelope/fund system. Full-stack portfolio proj
 
 - **Backend**: NestJS + TypeScript + PostgreSQL (TypeORM) — `apps/api`
 - **Frontend**: React + Vite + Recharts — `apps/web`
-- **Shared types**: `packages/shared`
 - **Monorepo**: pnpm workspaces
 
 ## Commands

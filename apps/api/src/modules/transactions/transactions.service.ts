@@ -39,7 +39,7 @@ export class TransactionsService {
     userId: string,
     dto: CreateTransactionDto,
   ): Promise<Transaction> {
-    await this.fundsService.findOneOrThrow(userId, dto.fundId);
+    await this.fundsService.findActiveOrThrow(userId, dto.fundId);
     await this.assertCategoryAccessible(userId, dto.categoryId);
 
     const money = await this.resolveMoneyFields(userId, dto);
@@ -133,8 +133,10 @@ export class TransactionsService {
   ): Promise<Transaction> {
     const transaction = await this.findOneOrThrow(userId, id);
 
-    if (dto.fundId) {
-      await this.fundsService.findOneOrThrow(userId, dto.fundId);
+    // Moving it to another fund is a new movement there: target must be
+    // active. Editing in place (same or no fundId) works even if archived.
+    if (dto.fundId && dto.fundId !== transaction.fundId) {
+      await this.fundsService.findActiveOrThrow(userId, dto.fundId);
     }
     if (dto.categoryId) {
       await this.assertCategoryAccessible(userId, dto.categoryId);

@@ -3,6 +3,7 @@ import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
 import { DataSource, IsNull, Not, QueryFailedError, Repository } from 'typeorm';
 import { assignDefined } from '../../common/utils/assign-defined';
 import { Fund } from '../funds/entities/fund.entity';
+import { FundArchiveReason } from '../funds/enums/fund-archive-reason.enum';
 import { AssessmentResponseDto } from './dto/assessment-response.dto';
 import { FundAssessmentDto } from './dto/bucket-assessment.dto';
 import { UpdateHealthProfileDto } from './dto/update-health-profile.dto';
@@ -156,6 +157,7 @@ export class HealthService {
       );
       toArchive.forEach((fund) => {
         fund.archivedAt = new Date();
+        fund.archiveReason = FundArchiveReason.FRAMEWORK_SWITCH;
         fund.isOperative = false;
       });
 
@@ -165,6 +167,7 @@ export class HealthService {
           const existing = bySlot.get(template.slot);
           if (existing) {
             existing.archivedAt = null;
+            existing.archiveReason = null;
             existing.isOperative = template.isOperative;
             return existing;
           }

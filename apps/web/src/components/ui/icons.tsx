@@ -160,6 +160,16 @@ export function TrashIcon({ color = 'currentColor', size = 15 }: IconProps) {
   )
 }
 
+export function ArchiveIcon({ color = 'currentColor', size = 15 }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" stroke={color} {...base}>
+      <rect x="2" y="3" width="20" height="5" rx="1"></rect>
+      <path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8"></path>
+      <path d="M10 12h4"></path>
+    </svg>
+  )
+}
+
 export function EditIcon({ color = 'currentColor', size = 14 }: IconProps) {
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" stroke={color} {...base}>

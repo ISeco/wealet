@@ -1,3 +1,4 @@
+import { ApiError } from '../../lib/api/client'
 import type { Fund, FundClassification } from './types'
 
 export const CLASS_ORDER: FundClassification[] = ['available', 'reserve', 'committed']
@@ -36,4 +37,18 @@ export function getInitials(name: string): string {
   const words = name.trim().split(/\s+/)
   if (words.length >= 2) return (words[0][0] + words[1][0]).toUpperCase()
   return name.slice(0, 2).toUpperCase()
+}
+
+/** Fecha de archivo en formato corto con año, p. ej. "18 dic 2026". */
+export function formatArchivedDate(iso: string): string {
+  return new Date(iso).toLocaleDateString('es-CL', { day: 'numeric', month: 'short', year: 'numeric' })
+}
+
+const NAME_CLASH_MESSAGE = 'A fund with this name already exists'
+
+export function restoreErrorMessage(error: unknown): string {
+  if (error instanceof ApiError && error.statusCode === 409 && error.message === NAME_CLASH_MESSAGE) {
+    return 'Ya tienes un fondo activo con este nombre. Renómbralo antes de restaurar este.'
+  }
+  return 'Error al restaurar. Intenta nuevamente.'
 }

@@ -9,6 +9,7 @@ import {
   UpdateDateColumn,
 } from 'typeorm';
 import { User } from '../../users/entities/user.entity';
+import { FundArchiveReason } from '../enums/fund-archive-reason.enum';
 
 export enum FundClassification {
   AVAILABLE = 'available',
@@ -55,6 +56,10 @@ export class Fund {
 
   @Column({ name: 'archived_at', type: 'timestamptz', nullable: true })
   archivedAt: Date | null;
+
+  // NULL iff archivedAt is NULL (CHK_funds_archive_reason_iff_archived).
+  @Column({ name: 'archive_reason', type: 'text', nullable: true })
+  archiveReason: FundArchiveReason | null;
 
   @CreateDateColumn({ name: 'created_at', type: 'timestamptz' })
   createdAt: Date;

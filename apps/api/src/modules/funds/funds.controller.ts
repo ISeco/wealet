@@ -3,6 +3,7 @@ import {
   Controller,
   Delete,
   Get,
+  HttpCode,
   Param,
   Patch,
   Post,
@@ -47,6 +48,7 @@ export class FundsController {
     const fundsWithBalances = await this.fundsService.findAllWithBalances(
       userId,
       query.includeArchived,
+      query.status,
     );
     return fundsWithBalances.map(({ fund, balance }) =>
       toFundResponseDto(fund, balance),
@@ -112,7 +114,33 @@ export class FundsController {
   }
 
   @ApiOperation({
-    summary: 'Archive a fund (always soft-delete for traceability)',
+    summary: 'Archive a fund so it can be restored later (keeps its balance)',
+  })
+  @ApiOkResponse({ type: FundResponseDto })
+  @Post(':id/archive')
+  @HttpCode(200)
+  async archive(
+    @CurrentUser() userId: string,
+    @Param('id') id: string,
+  ): Promise<FundResponseDto> {
+    const { fund, balance } = await this.fundsService.archive(userId, id);
+    return toFundResponseDto(fund, balance);
+  }
+
+  @ApiOperation({ summary: 'Restore a fund archived by the user' })
+  @ApiOkResponse({ type: FundResponseDto })
+  @Post(':id/restore')
+  @HttpCode(200)
+  async restore(
+    @CurrentUser() userId: string,
+    @Param('id') id: string,
+  ): Promise<FundResponseDto> {
+    const { fund, balance } = await this.fundsService.restore(userId, id);
+    return toFundResponseDto(fund, balance);
+  }
+
+  @ApiOperation({
+    summary: 'Delete a fund (soft-delete for traceability, not restorable)',
   })
   @ApiOkResponse({ type: FundResponseDto })
   @Delete(':id')
