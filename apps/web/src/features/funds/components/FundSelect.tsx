@@ -1,29 +1,39 @@
-// apps/web/src/features/transfers/components/FundPicker.tsx
-import { useEffect, useRef, useState } from 'react'
+// apps/web/src/features/funds/components/FundSelect.tsx
+import { forwardRef, useEffect, useRef, useState } from 'react'
 import { ChevronDownIcon, PlusIcon } from '../../../components/ui/icons'
 import { formatMoney } from '../../../lib/money'
-import type { Fund } from '../../funds/types'
-import { classColor, getFundChip, getInitials } from '../../funds/utils'
+import type { Fund } from '../types'
+import { classColor, getFundChip, getInitials } from '../utils'
 
-interface FundPickerProps {
+export interface FundSelectProps {
+  variant: 'card' | 'compact'
   label: string
-  direction: 'from' | 'to'
-  funds: Fund[]
-  selectedId: string | null
+  options: Fund[]              // ya filtradas por quien llama
+  selected: Fund | null        // se resuelve aparte: puede no estar en options
   onChange: (id: string) => void
-  exclude: string | null
-  projectedBalance: number | null
+  placeholder: string
+  projectedBalance?: bigint | null
+  projectedTone?: 'pos' | 'neg'
   disabled?: boolean
+  error?: string               // solo compact
+  emptyMessage?: string
 }
 
-export function FundPicker({ label, direction, funds, selectedId, onChange, exclude, projectedBalance, disabled }: FundPickerProps) {
+export const FundSelect = forwardRef<HTMLButtonElement, FundSelectProps>(function FundSelect(
+  {
+    label,
+    options,
+    selected,
+    onChange,
+    placeholder,
+    projectedBalance = null,
+    projectedTone = 'pos',
+    disabled,
+    emptyMessage = 'Sin fondos disponibles',
+  },
+) {
   const [open, setOpen] = useState(false)
   const containerRef = useRef<HTMLDivElement>(null)
-
-  const selected = funds.find((f) => f.id === selectedId) ?? null
-  const available = funds.filter(
-    (f) => f.id !== exclude && !f.archivedAt && (direction === 'to' || Number(f.balance) > 0),
-  )
 
   useEffect(() => {
     function handleClick(e: MouseEvent) {
@@ -35,9 +45,10 @@ export function FundPicker({ label, direction, funds, selectedId, onChange, excl
     return () => document.removeEventListener('mousedown', handleClick)
   }, [open])
 
+  const selectedId = selected?.id ?? null
   const chip = selected ? getFundChip(selected) : null
   const cls = selected ? classColor(selected.classification) : null
-  const projectedColor = direction === 'from' ? 'var(--neg)' : 'var(--pos)'
+  const projectedColor = projectedTone === 'neg' ? 'var(--neg)' : 'var(--pos)'
 
   return (
     <div ref={containerRef} style={{ border: '1px solid var(--border)', borderRadius: 12, padding: 16, background: disabled ? 'var(--card)' : 'var(--card-2)', position: 'relative', opacity: disabled ? 0.45 : 1, pointerEvents: disabled ? 'none' : 'auto' }}>
@@ -61,7 +72,7 @@ export function FundPicker({ label, direction, funds, selectedId, onChange, excl
 
         <div style={{ minWidth: 0, flex: 1 }}>
           <div style={{ fontSize: 14, fontWeight: 600, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-            {selected ? selected.name : 'Seleccionar fondo'}
+            {selected ? selected.name : placeholder}
           </div>
           <div style={{ fontSize: 12, color: 'var(--muted)' }}>
             {cls ? cls.label : '—'}
@@ -87,10 +98,10 @@ export function FundPicker({ label, direction, funds, selectedId, onChange, excl
 
       {open && (
         <div style={{ position: 'absolute', top: 'calc(100% + 6px)', left: 0, right: 0, background: 'var(--card)', border: '1px solid var(--border)', borderRadius: 12, boxShadow: 'var(--shadow-lg)', zIndex: 10, overflow: 'hidden' }}>
-          {available.length === 0 ? (
-            <div style={{ padding: '12px 16px', fontSize: 13, color: 'var(--muted)' }}>Sin fondos disponibles</div>
+          {options.length === 0 ? (
+            <div style={{ padding: '12px 16px', fontSize: 13, color: 'var(--muted)' }}>{emptyMessage}</div>
           ) : (
-            available.map((fund, idx) => {
+            options.map((fund, idx) => {
               const fChip = getFundChip(fund)
               const fCls = classColor(fund.classification)
               const isSelected = fund.id === selectedId
@@ -98,7 +109,7 @@ export function FundPicker({ label, direction, funds, selectedId, onChange, excl
                 <div
                   key={fund.id}
                   onClick={() => { onChange(fund.id); setOpen(false) }}
-                  style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '10px 16px', cursor: 'pointer', background: isSelected ? 'var(--tint)' : 'transparent', borderBottom: idx < available.length - 1 ? '1px solid var(--border)' : 'none' }}
+                  style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '10px 16px', cursor: 'pointer', background: isSelected ? 'var(--tint)' : 'transparent', borderBottom: idx < options.length - 1 ? '1px solid var(--border)' : 'none' }}
                   onMouseEnter={(e) => { if (!isSelected) e.currentTarget.style.background = 'var(--card-2)' }}
                   onMouseLeave={(e) => { if (!isSelected) e.currentTarget.style.background = 'transparent' }}
                 >
@@ -118,4 +129,4 @@ export function FundPicker({ label, direction, funds, selectedId, onChange, excl
       )}
     </div>
   )
-}
+})
