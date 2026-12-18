@@ -7,7 +7,7 @@ import { ResetPasswordPage } from '../features/auth/ResetPasswordPage'
 import { OnboardingPage } from '../features/onboarding'
 import { CategoriesPage } from '../features/categories'
 import { DashboardPage } from '../features/dashboard/DashboardPage'
-import { FundsPage, FundDetailPage } from '../features/funds'
+import { ArchivedFundsPage, FundsPage, FundDetailPage } from '../features/funds'
 import { HealthPage } from '../features/health/HealthPage'
 import { SettingsPage } from '../features/settings'
 import { TransactionsPage } from '../features/transactions'
@@ -31,6 +31,7 @@ export function AppRouter() {
           <Route element={<AppLayout />}>
             <Route path="/" element={<DashboardPage />} />
             <Route path="/fondos" element={<FundsPage />} />
+            <Route path="/fondos/archivados" element={<ArchivedFundsPage />} />
             <Route path="/fondos/:id" element={<FundDetailPage />} />
             <Route path="/transacciones" element={<TransactionsPage />} />
             <Route path="/transferencias" element={<TransfersPage />} />

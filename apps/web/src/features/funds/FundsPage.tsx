@@ -1,11 +1,11 @@
 // apps/web/src/features/funds/FundsPage.tsx
 import { useEffect, useState } from 'react'
-import { useNavigate, useSearchParams } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { Button } from '../../components/ui/Button'
 import { SegmentedTabs } from '../../components/ui/SegmentedTabs'
 import { formatMoney } from '../../lib/money'
 import { FundFormDrawer } from './components/FundFormDrawer'
-import { useFunds } from './hooks'
+import { useArchivedFunds, useFunds } from './hooks'
 import type { Fund, FundClassification } from './types'
 import { CLASS_ORDER, classColor, getFundChip, getInitials } from './utils'
 
@@ -39,6 +39,7 @@ export function FundsPage() {
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   const { data: allFunds = [], isLoading } = useFunds()
+  const { data: archivedFunds = [] } = useArchivedFunds()
   const [scope, setScope] = useState<Scope>('all')
 
   const slottedFunds = allFunds.filter((f) => f.frameworkSlot !== null)
@@ -57,7 +58,7 @@ export function FundsPage() {
 
   return (
     <div>
-      <div style={{ marginBottom: 18 }}>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap', marginBottom: 18 }}>
         <SegmentedTabs
           value={scope}
           onChange={setScope}
@@ -73,6 +74,11 @@ export function FundsPage() {
             ),
           }))}
         />
+        {archivedFunds.length > 0 && (
+          <Link to="/fondos/archivados" style={{ fontSize: 13, fontWeight: 500, color: 'var(--muted)', textDecoration: 'none' }}>
+            Archivados ({archivedFunds.length})
+          </Link>
+        )}
       </div>
 
       {/* Classification summary */}

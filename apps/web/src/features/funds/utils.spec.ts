@@ -13,6 +13,7 @@ function buildFund(overrides: Partial<Fund> = {}): Fund {
     frameworkSlot: null,
     targetPercentage: null,
     archivedAt: null,
+    archiveReason: null,
     balance: '100000',
     balanceFormatted: '$100.000',
     createdAt: new Date().toISOString(),

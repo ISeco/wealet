@@ -15,6 +15,7 @@ function makeFund(overrides: Partial<Fund> & Pick<Fund, 'id' | 'name'>): Fund {
     frameworkSlot: null,
     targetPercentage: null,
     archivedAt: null,
+    archiveReason: null,
     balance: '0',
     balanceFormatted: '$0',
     createdAt: '2026-01-01T00:00:00.000Z',

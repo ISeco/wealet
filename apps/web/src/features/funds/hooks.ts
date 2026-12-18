@@ -1,5 +1,15 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { createFund, deleteFund, getFundHistory, getFundMonths, listFunds, updateFund } from './api'
+import {
+  archiveFund,
+  createFund,
+  deleteFund,
+  getFundHistory,
+  getFundMonths,
+  listArchivedFunds,
+  listFunds,
+  restoreFund,
+  updateFund,
+} from './api'
 import type { CreateFundPayload, UpdateFundPayload } from './types'
 
 export function useFunds() {
@@ -13,6 +23,13 @@ export function useFundsAll() {
   return useQuery({
     queryKey: ['funds', 'all'],
     queryFn: () => listFunds(true),
+  })
+}
+
+export function useArchivedFunds() {
+  return useQuery({
+    queryKey: ['funds', 'archived'],
+    queryFn: listArchivedFunds,
   })
 }
 
@@ -58,6 +75,26 @@ export function useDeleteFund() {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: (id: string) => deleteFund(id),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['funds'] })
+    },
+  })
+}
+
+export function useArchiveFund() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (id: string) => archiveFund(id),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['funds'] })
+    },
+  })
+}
+
+export function useRestoreFund() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (id: string) => restoreFund(id),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['funds'] })
     },

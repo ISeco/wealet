@@ -4,12 +4,13 @@ interface ConfirmDialogProps {
   title: string
   description: ReactNode
   confirmLabel?: string
+  pendingLabel?: string
   isPending?: boolean
   onConfirm: () => void
   onClose: () => void
 }
 
-export function ConfirmDialog({ title, description, confirmLabel = 'Eliminar', isPending = false, onConfirm, onClose }: ConfirmDialogProps) {
+export function ConfirmDialog({ title, description, confirmLabel = 'Eliminar', pendingLabel = 'Eliminando…', isPending = false, onConfirm, onClose }: ConfirmDialogProps) {
   useEffect(() => {
     function onKeyDown(e: KeyboardEvent) {
       if (e.key === 'Escape') onClose()
@@ -48,7 +49,7 @@ export function ConfirmDialog({ title, description, confirmLabel = 'Eliminar', i
             disabled={isPending}
             style={{ flex: 1, height: 42, border: 'none', borderRadius: 9, background: 'var(--neg)', color: '#fff', fontFamily: 'inherit', fontSize: 14, fontWeight: 600, cursor: 'pointer', opacity: isPending ? 0.7 : 1 }}
           >
-            {isPending ? 'Eliminando…' : confirmLabel}
+            {isPending ? pendingLabel : confirmLabel}
           </button>
         </div>
       </div>

@@ -8,6 +8,10 @@ export function listFunds(includeArchived = false): Promise<Fund[]> {
   return apiFetch<Fund[]>(`/funds${qs ? `?${qs}` : ''}`)
 }
 
+export function listArchivedFunds(): Promise<Fund[]> {
+  return apiFetch<Fund[]>('/funds?status=archived')
+}
+
 export function getFund(id: string): Promise<Fund> {
   return apiFetch<Fund>(`/funds/${id}`)
 }
@@ -30,4 +34,12 @@ export function updateFund(id: string, payload: UpdateFundPayload): Promise<Fund
 
 export function deleteFund(id: string): Promise<void> {
   return apiFetch<void>(`/funds/${id}`, { method: 'DELETE' })
+}
+
+export function archiveFund(id: string): Promise<Fund> {
+  return apiFetch<Fund>(`/funds/${id}/archive`, { method: 'POST' })
+}
+
+export function restoreFund(id: string): Promise<Fund> {
+  return apiFetch<Fund>(`/funds/${id}/restore`, { method: 'POST' })
 }
