@@ -178,6 +178,7 @@ describe('FundDetail — fondo activo propio', () => {
     expect(screen.getByText('Archivar «Viaje»')).toBeInTheDocument()
     expect(screen.getByText(ARCHIVE_TEXT)).toBeInTheDocument()
     expect(screen.getByText('Tiene $120.000; seguirá contando en tu patrimonio.')).toBeInTheDocument()
+    expect(screen.getByTestId('confirm-dialog-icon')).toHaveAttribute('data-tone', 'neutral')
   })
 
   it('el diálogo de Archivar sin saldo no muestra la línea del saldo', async () => {

@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Button } from '../../../components/ui/Button'
 import { ConfirmDialog } from '../../../components/ui/ConfirmDialog'
-import { TrashIcon } from '../../../components/ui/icons'
+import { ArchiveIcon, TrashIcon } from '../../../components/ui/icons'
 import { useArchiveFund, useDeleteFund } from '../hooks'
 import type { Fund } from '../types'
 
@@ -39,6 +39,7 @@ export function FundLifecycleActions({ fund, onDone }: FundLifecycleActionsProps
   return (
     <>
       <Button variant="secondary" muted onClick={() => setDialog('archive')} aria-label="Archivar fondo" style={BUTTON_STYLE}>
+        <ArchiveIcon size={14} />
         Archivar
       </Button>
       <Button
@@ -67,6 +68,7 @@ export function FundLifecycleActions({ fund, onDone }: FundLifecycleActionsProps
             </>
           }
           confirmLabel="Archivar"
+          tone="neutral"
           pendingLabel="Archivando…"
           isPending={archiveMutation.isPending}
           onConfirm={() => run(archiveMutation.mutateAsync)}

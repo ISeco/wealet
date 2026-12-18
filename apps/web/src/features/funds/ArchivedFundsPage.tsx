@@ -53,16 +53,18 @@ function ArchivedFundRow({ fund, isFirst }: { fund: Fund; isFirst: boolean }) {
       <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
         <Link
           to={`/fondos/${fund.id}`}
-          style={{ flex: 1, minWidth: 0, display: 'flex', alignItems: 'center', gap: 12, color: 'inherit', textDecoration: 'none' }}
+          style={{ flex: '1 1 0', minWidth: 0, display: 'flex', flexWrap: 'wrap', alignItems: 'center', columnGap: 12, rowGap: 4, color: 'inherit', textDecoration: 'none' }}
         >
-          <span style={{ width: 34, height: 34, borderRadius: 9, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 12, fontWeight: 600, fontFamily: "'Geist Mono', monospace", background: chip.bg, color: chip.color, textTransform: 'uppercase', flexShrink: 0 }}>
-            {getInitials(fund.name)}
+          <span style={{ flex: '1 1 140px', minWidth: 0, display: 'flex', alignItems: 'center', gap: 12 }}>
+            <span style={{ width: 34, height: 34, borderRadius: 9, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 12, fontWeight: 600, fontFamily: "'Geist Mono', monospace", background: chip.bg, color: chip.color, textTransform: 'uppercase', flexShrink: 0 }}>
+              {getInitials(fund.name)}
+            </span>
+            <span style={{ minWidth: 0, flex: 1 }}>
+              <span style={{ display: 'block', fontSize: 14, fontWeight: 600, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{fund.name}</span>
+              <span style={{ display: 'block', fontSize: 12, color: 'var(--muted)' }}>{cls.label}</span>
+            </span>
           </span>
-          <span style={{ minWidth: 0, flex: 1 }}>
-            <span style={{ display: 'block', fontSize: 14, fontWeight: 600, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{fund.name}</span>
-            <span style={{ display: 'block', fontSize: 12, color: 'var(--muted)' }}>{cls.label}</span>
-          </span>
-          <span style={{ textAlign: 'right', flexShrink: 0 }}>
+          <span style={{ textAlign: 'right', flexShrink: 0, marginLeft: 'auto' }}>
             <span style={{ display: 'block', fontSize: 14, fontWeight: 600, fontVariantNumeric: 'tabular-nums' }}>{fund.balanceFormatted}</span>
             {fund.archivedAt && (
               <span style={{ display: 'block', fontSize: 12, color: 'var(--muted)' }}>
