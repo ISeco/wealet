@@ -61,6 +61,7 @@ export const FundSelect = forwardRef<HTMLButtonElement, FundSelectProps>(functio
 ) {
   const uid = useId()
   const listboxId = `${uid}-listbox`
+  const labelId = `${uid}-label`
   const optionId = (idx: number) => `${uid}-opt-${idx}`
   const [open, setOpen] = useState(false)
   const [activeIdx, setActiveIdx] = useState(0)
@@ -160,6 +161,7 @@ export const FundSelect = forwardRef<HTMLButtonElement, FundSelectProps>(functio
         break
       case 'Escape':
         e.preventDefault()
+        e.stopPropagation() // evita cerrar el Modal anfitrión (escucha Escape en document)
         closePanel(true)
         break
       case 'Tab':
@@ -182,6 +184,7 @@ export const FundSelect = forwardRef<HTMLButtonElement, FundSelectProps>(functio
     ref: setTriggerRef,
     type: 'button' as const,
     role: 'combobox' as const,
+    'aria-labelledby': labelId,
     disabled,
     'aria-haspopup': 'listbox' as const,
     'aria-expanded': open,
@@ -241,7 +244,7 @@ export const FundSelect = forwardRef<HTMLButtonElement, FundSelectProps>(functio
   if (compact) {
     return (
       <div>
-        <div style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--text)', marginBottom: 7 }}>{label}</div>
+        <div id={labelId} style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--text)', marginBottom: 7 }}>{label}</div>
         <button
           {...triggerProps}
           style={{ ...resetButton, height: 44, border: `1px solid ${error ? 'var(--neg)' : 'var(--border-strong)'}`, borderRadius: 10, background: 'var(--field)', padding: '0 14px', display: 'flex', alignItems: 'center', gap: 10, opacity: disabled ? 0.5 : 1, cursor: disabled ? 'not-allowed' : 'pointer' }}
@@ -270,7 +273,7 @@ export const FundSelect = forwardRef<HTMLButtonElement, FundSelectProps>(functio
 
   return (
     <div style={{ border: '1px solid var(--border)', borderRadius: 12, padding: 16, background: disabled ? 'var(--card)' : 'var(--card-2)', position: 'relative', opacity: disabled ? 0.45 : 1, pointerEvents: disabled ? 'none' : 'auto' }}>
-      <div style={{ fontSize: 11.5, fontWeight: 600, letterSpacing: '.04em', textTransform: 'uppercase', color: 'var(--muted)', marginBottom: 12 }}>
+      <div id={labelId} style={{ fontSize: 11.5, fontWeight: 600, letterSpacing: '.04em', textTransform: 'uppercase', color: 'var(--muted)', marginBottom: 12 }}>
         {label}
       </div>
 

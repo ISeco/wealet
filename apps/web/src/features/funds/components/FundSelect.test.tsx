@@ -227,3 +227,44 @@ describe('fund select (projectedTone)', () => {
     expect(screen.getByText(/después/)).toHaveStyle({ color: 'var(--pos)' })
   })
 })
+
+describe('fund select (nombre accesible y Escape)', () => {
+  it('el combobox tiene nombre accesible desde el label en compact', () => {
+    renderCompact()
+    expect(screen.getByRole('combobox', { name: 'Fondo' })).toBeInTheDocument()
+  })
+
+  it('el combobox tiene nombre accesible desde el label en card', () => {
+    renderSelect()
+    expect(screen.getByRole('combobox', { name: 'Desde' })).toBeInTheDocument()
+  })
+
+  it('Escape con la lista abierta la cierra y no llega al document', async () => {
+    const spy = vi.fn()
+    document.addEventListener('keydown', spy)
+    try {
+      const { trigger } = renderCompact()
+      trigger.focus()
+      await userEvent.keyboard('{ArrowDown}')
+      spy.mockClear()
+      await userEvent.keyboard('{Escape}')
+      expect(screen.queryByRole('listbox')).not.toBeInTheDocument()
+      expect(spy).not.toHaveBeenCalled()
+    } finally {
+      document.removeEventListener('keydown', spy)
+    }
+  })
+
+  it('Escape con la lista cerrada sí llega al document', async () => {
+    const spy = vi.fn()
+    document.addEventListener('keydown', spy)
+    try {
+      const { trigger } = renderCompact()
+      trigger.focus()
+      await userEvent.keyboard('{Escape}')
+      expect(spy).toHaveBeenCalled()
+    } finally {
+      document.removeEventListener('keydown', spy)
+    }
+  })
+})
