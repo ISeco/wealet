@@ -2,13 +2,14 @@ import { useState } from 'react'
 
 interface Props {
   unknownFunds: string[]
+  archivedFundMatches?: string[]
   approvedFunds: Set<string>
   onToggle: (name: string) => void
 }
 
 const VISIBLE_LIMIT = 3
 
-export function UnknownFundsSection({ unknownFunds, approvedFunds, onToggle }: Props) {
+export function UnknownFundsSection({ unknownFunds, archivedFundMatches = [], approvedFunds, onToggle }: Props) {
   const [expanded, setExpanded] = useState(false)
 
   const visible = expanded ? unknownFunds : unknownFunds.slice(0, VISIBLE_LIMIT)
@@ -52,6 +53,11 @@ export function UnknownFundsSection({ unknownFunds, approvedFunds, onToggle }: P
           </label>
         ))}
       </div>
+      {archivedFundMatches.map((name) => (
+        <div key={name} style={{ fontSize: 12.5, color: 'var(--muted)', marginTop: 10 }}>
+          «{name}» coincide con un fondo archivado; se creará un fondo nuevo con ese nombre.
+        </div>
+      ))}
       {unknownFunds.length > VISIBLE_LIMIT && (
         <button
           onClick={() => setExpanded((prev) => !prev)}

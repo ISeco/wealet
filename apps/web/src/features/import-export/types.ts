@@ -28,6 +28,7 @@ export interface ImportPreviewResponseDto {
   rows: ImportRowDto[]
   openingBalances: OpeningBalanceDto[]
   unknownFunds: string[]
+  archivedFundMatches?: string[]
   errors: ParseErrorDto[]
   needsYear: boolean
 }
