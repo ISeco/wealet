@@ -68,6 +68,7 @@ export const FundSelect = forwardRef<HTMLButtonElement, FundSelectProps>(functio
   const [pos, setPos] = useState({ top: 0, left: 0, width: 0 })
   const triggerRef = useRef<HTMLButtonElement | null>(null)
   const panelRef = useRef<HTMLDivElement>(null)
+  const containerRef = useRef<HTMLDivElement>(null)
   const compact = variant === 'compact'
 
   const setTriggerRef = useCallback((node: HTMLButtonElement | null) => {
@@ -77,12 +78,14 @@ export const FundSelect = forwardRef<HTMLButtonElement, FundSelectProps>(functio
   }, [ref])
 
   const updatePosition = useCallback(() => {
-    if (!triggerRef.current) return
-    const r = triggerRef.current.getBoundingClientRect()
+    // card: el panel abarca toda la tarjeta y se abre bajo ella; compact: el disparador
+    const anchor = variant === 'compact' ? triggerRef.current : (containerRef.current ?? triggerRef.current)
+    if (!anchor) return
+    const r = anchor.getBoundingClientRect()
     const height = Math.min(PANEL_MAX_HEIGHT, Math.max(options.length, 1) * ROW_ESTIMATE)
     const { top, left } = computeFloatingPosition(r, r.width, height)
     setPos({ top, left, width: r.width })
-  }, [options.length])
+  }, [options.length, variant])
 
   function openPanel() {
     if (disabled) return
@@ -272,7 +275,7 @@ export const FundSelect = forwardRef<HTMLButtonElement, FundSelectProps>(functio
   }
 
   return (
-    <div style={{ border: '1px solid var(--border)', borderRadius: 12, padding: 16, background: disabled ? 'var(--card)' : 'var(--card-2)', position: 'relative', opacity: disabled ? 0.45 : 1, pointerEvents: disabled ? 'none' : 'auto' }}>
+    <div ref={containerRef} style={{ border: '1px solid var(--border)', borderRadius: 12, padding: 16, background: disabled ? 'var(--card)' : 'var(--card-2)', position: 'relative', opacity: disabled ? 0.45 : 1, pointerEvents: disabled ? 'none' : 'auto' }}>
       <div id={labelId} style={{ fontSize: 11.5, fontWeight: 600, letterSpacing: '.04em', textTransform: 'uppercase', color: 'var(--muted)', marginBottom: 12 }}>
         {label}
       </div>

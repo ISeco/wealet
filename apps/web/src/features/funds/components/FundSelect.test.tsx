@@ -268,3 +268,28 @@ describe('fund select (nombre accesible y Escape)', () => {
     }
   })
 })
+
+describe('fund select (geometría del panel)', () => {
+  const rect = (width: number, bottom: number) => ({ width, top: bottom - 40, bottom, left: 20, right: 20 + width, height: 40, x: 20, y: bottom - 40, toJSON: () => ({}) }) as DOMRect
+
+  it('card: el panel usa el ancho y el borde inferior de la tarjeta, no del disparador', async () => {
+    const { container } = renderSelect({ selectedId: 'a' })
+    const trigger = screen.getByRole('combobox')
+    const card = container.firstElementChild as HTMLElement
+    vi.spyOn(card, 'getBoundingClientRect').mockReturnValue(rect(300, 200))
+    vi.spyOn(trigger, 'getBoundingClientRect').mockReturnValue(rect(260, 80))
+    await userEvent.click(trigger)
+    const panel = screen.getByRole('listbox')
+    expect(panel.style.width).toBe('300px')
+    expect(panel.style.top).toBe('206px')
+  })
+
+  it('compact: el panel usa el ancho y la posición del disparador', async () => {
+    const { trigger } = renderCompact()
+    vi.spyOn(trigger, 'getBoundingClientRect').mockReturnValue(rect(260, 80))
+    await userEvent.click(trigger)
+    const panel = screen.getByRole('listbox')
+    expect(panel.style.width).toBe('260px')
+    expect(panel.style.top).toBe('86px')
+  })
+})
