@@ -37,12 +37,7 @@ describe('Fund lifecycle characterization (e2e)', () => {
   beforeAll(async () => {
     ({ app, dataSource } = await createTestApp());
     ({ accessToken, userId } = await registerTestUser(app, 'funds-lifecycle'));
-    const category = await request(app.getHttpServer())
-      .post(url('/categories'))
-      .set(auth())
-      .send({ name: 'Categoria ciclo', type: 'expense' })
-      .expect(201);
-    categoryId = (category.body as { id: string }).id;
+    categoryId = await createCategory('Categoria ciclo', 'expense');
   });
 
   afterAll(async () => {
@@ -57,6 +52,18 @@ describe('Fund lifecycle characterization (e2e)', () => {
       .send({ name, classification: 'available' })
       .expect(201);
     return res.body as FundBody;
+  }
+
+  async function createCategory(
+    name: string,
+    type: 'income' | 'expense',
+  ): Promise<string> {
+    const res = await request(app.getHttpServer())
+      .post(url('/categories'))
+      .set(auth())
+      .send({ name, type })
+      .expect(201);
+    return (res.body as { id: string }).id;
   }
 
   async function deleteFund(id: string): Promise<void> {
@@ -109,32 +116,27 @@ describe('Fund lifecycle characterization (e2e)', () => {
   });
 
   it('un fondo eliminado conserva sus movimientos en /reports/net-worth', async () => {
+    const baseline = BigInt(await netWorthTotal());
     const fund = await createFund('Ciclo patrimonio');
+    const incomeCategoryId = await createCategory('Ingreso ciclo', 'income');
     await request(app.getHttpServer())
       .post(url('/transactions'))
       .set(auth())
       .send({
         fundId: fund.id,
-        categoryId: (
-          (
-            await request(app.getHttpServer())
-              .post(url('/categories'))
-              .set(auth())
-              .send({ name: 'Ingreso ciclo', type: 'income' })
-              .expect(201)
-          ).body as { id: string }
-        ).id,
+        categoryId: incomeCategoryId,
         type: 'income',
         amount: '123400',
         occurredOn: '2026-06-01',
       })
       .expect(201);
 
-    const before = await netWorthTotal();
-    await deleteFund(fund.id);
-    const after = await netWorthTotal();
+    const before = BigInt(await netWorthTotal());
+    expect(before - baseline).toBe(123400n);
 
-    expect(BigInt(before)).toBeGreaterThanOrEqual(123400n);
+    await deleteFund(fund.id);
+    const after = BigInt(await netWorthTotal());
+
     expect(after).toBe(before);
   });
 
@@ -174,6 +176,7 @@ describe('Fund lifecycle characterization (e2e)', () => {
     for (const id of firstIds) {
       const fund = archivedAfterSwitch.find((f) => f.id === id);
       expect(fund).toBeDefined();
+      expect(fund?.archivedAt).not.toBeNull();
       expect(fund?.isOperative).toBe(false);
     }
     expect((await frameworkFunds(false)).some((f) => firstIds.has(f.id))).toBe(
@@ -183,10 +186,13 @@ describe('Fund lifecycle characterization (e2e)', () => {
     await switchTo('50_30_20');
     const reactivated = await frameworkFunds(false);
     for (const id of firstIds) {
-      expect(reactivated.some((f) => f.id === id)).toBe(true);
+      const fund = reactivated.find((f) => f.id === id);
+      expect(fund).toBeDefined();
+      expect(fund?.archivedAt).toBeNull();
     }
   });
 
+  // Task 3 flips this test to expect 409 (Fund is archived).
   it('hoy la API acepta una transacción nueva en un fondo eliminado', async () => {
     const fund = await createFund('Ciclo tx nueva');
     await deleteFund(fund.id);
