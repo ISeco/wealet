@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import {
   archiveFund,
   createFund,
@@ -11,6 +11,13 @@ import {
   updateFund,
 } from './api'
 import type { CreateFundPayload, UpdateFundPayload } from './types'
+
+/** Archivar, restaurar o eliminar cambia runway, patrimonio y salud: refresca todo lo derivado de fondos. */
+function invalidateFundDerived(qc: QueryClient) {
+  qc.invalidateQueries({ queryKey: ['funds'] })
+  qc.invalidateQueries({ queryKey: ['reports'] })
+  qc.invalidateQueries({ queryKey: ['health'] })
+}
 
 export function useFunds() {
   return useQuery({
@@ -76,7 +83,7 @@ export function useDeleteFund() {
   return useMutation({
     mutationFn: (id: string) => deleteFund(id),
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ['funds'] })
+      invalidateFundDerived(qc)
     },
   })
 }
@@ -86,7 +93,7 @@ export function useArchiveFund() {
   return useMutation({
     mutationFn: (id: string) => archiveFund(id),
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ['funds'] })
+      invalidateFundDerived(qc)
     },
   })
 }
@@ -96,7 +103,7 @@ export function useRestoreFund() {
   return useMutation({
     mutationFn: (id: string) => restoreFund(id),
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ['funds'] })
+      invalidateFundDerived(qc)
     },
   })
 }

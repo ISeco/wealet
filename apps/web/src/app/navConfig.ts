@@ -36,6 +36,7 @@ export const navSys: NavItem[] = [
 export const pageTitles: Record<string, { crumb: string; title: string }> = {
   '/': { crumb: 'General', title: 'Dashboard' },
   '/fondos': { crumb: 'General', title: 'Fondos' },
+  '/fondos/archivados': { crumb: 'Fondos', title: 'Archivados' },
   '/transacciones': { crumb: 'General', title: 'Transacciones' },
   '/categorias': { crumb: 'General', title: 'Categorías' },
   '/transferencias': { crumb: 'General', title: 'Transferencias' },

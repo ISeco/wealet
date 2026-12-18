@@ -78,12 +78,12 @@ export function FundDetail({ fundId, onBack }: FundDetailProps) {
 
   return (
     <div>
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 18 }}>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, marginBottom: 18 }}>
         <Button
           variant="secondary"
           muted
           onClick={onBack}
-          style={{ height: 32, padding: '0 12px 0 8px', fontSize: 13 }}
+          style={{ height: 32, padding: '0 12px 0 8px', fontSize: 13, whiteSpace: 'nowrap' }}
         >
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
             <polyline points="15 18 9 12 15 6" />
@@ -91,7 +91,7 @@ export function FundDetail({ fundId, onBack }: FundDetailProps) {
           Todos los fondos
         </Button>
         {!fund.archivedAt && (
-          <div style={{ display: 'flex', gap: 8 }}>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
             {!isFrameworkFund && <FundLifecycleActions fund={fund} onDone={onBack} />}
             <Button
               variant="secondary"
